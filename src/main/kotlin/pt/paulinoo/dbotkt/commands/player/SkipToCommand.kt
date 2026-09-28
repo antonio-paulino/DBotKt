@@ -11,6 +11,7 @@ class SkipToCommand(
     private val audioCommandManager: AudioManager,
 ) : Command {
     override val name: String = "skipto"
+    override val requiresVoiceControl: Boolean = true
 
     override suspend fun execute(
         event: MessageReceivedEvent,
@@ -45,15 +46,7 @@ class SkipToCommand(
 
         val guild = event.guild
         val textChannel = event.channel
-        audioCommandManager.skipTo(textChannel, guild, trackNumber - 1) // Convert to zero-based index
-        val embed =
-            Embed.create(
-                level = EmbedLevel.INFO,
-                title = "Skipped to Track",
-                description = "Skipped to track number $trackNumber.",
-            )
-        event.channel.sendMessageEmbeds(embed.build()).queue { message ->
-            message.delete().queueAfter(10, TimeUnit.SECONDS)
-        }
+        val result = audioCommandManager.skipTo(textChannel, guild, trackNumber - 1)
+        replyWithAudioResult(event, result, "Skipped to track number $trackNumber.")
     }
 }

@@ -15,8 +15,8 @@ class StopButton(private val audioManager: AudioManager) : CustomButton {
             event.reply("This command can only be used in a guild.").setEphemeral(true).queue()
             return
         }
-        audioManager.stop(event.channel, guild)
-        event.deferEdit().queue()
+        val result = audioManager.stop(event.channel, guild)
+        if (!event.acknowledge(result)) return
 
         val embed =
             Embed.create(

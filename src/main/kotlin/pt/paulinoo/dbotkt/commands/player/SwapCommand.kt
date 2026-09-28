@@ -11,6 +11,7 @@ class SwapCommand(
     private val audioCommandManager: AudioManager,
 ) : Command {
     override val name: String = "swap"
+    override val requiresVoiceControl: Boolean = true
 
     override suspend fun execute(
         event: MessageReceivedEvent,
@@ -25,15 +26,8 @@ class SwapCommand(
                 val first = args[0].toIntOrNull()
                 val second = args[1].toIntOrNull()
                 if (first != null && second != null) {
-                    audioCommandManager.swap(textChannel, guild, first, second)
-                    val embed =
-                        Embed.create(
-                            EmbedLevel.INFO,
-                            "Swapped track $first with track $second.",
-                        ).build()
-                    event.channel.sendMessageEmbeds(embed).queue { message ->
-                        message.delete().queueAfter(10, TimeUnit.SECONDS)
-                    }
+                    val result = audioCommandManager.swap(textChannel, guild, first, second)
+                    replyWithAudioResult(event, result, "Swapped track $first with track $second.")
                 } else {
                     val embed =
                         Embed.create(

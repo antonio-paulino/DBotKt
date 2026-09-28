@@ -24,9 +24,8 @@ class PauseResumeButton(private val audioManager: AudioManager) : CustomButton {
             return
         }
 
-        audioManager.togglePause(event.channel, guild)
-
-        event.deferEdit().queue()
+        val result = audioManager.togglePause(event.channel, guild)
+        if (!event.acknowledge(result)) return
 
         val embed =
             Embed.create(

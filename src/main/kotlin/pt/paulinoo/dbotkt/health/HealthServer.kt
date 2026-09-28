@@ -28,11 +28,23 @@ class HealthServer(
         val httpServer = HttpServer.create(InetSocketAddress(port), 0)
         httpServer.createContext("/health") { exchange ->
             try {
+                if (exchange.requestMethod != "GET" && exchange.requestMethod != "HEAD") {
+                    exchange.responseHeaders.add("Allow", "GET, HEAD")
+                    exchange.sendResponseHeaders(405, -1)
+                    exchange.close()
+                    return@createContext
+                }
                 val (healthy, json) = healthyJsonProvider()
                 val bytes = json.toByteArray(StandardCharsets.UTF_8)
                 exchange.responseHeaders.add("Content-Type", "application/json; charset=utf-8")
-                exchange.sendResponseHeaders(if (healthy) 200 else 503, bytes.size.toLong())
-                exchange.responseBody.use { it.write(bytes) }
+                val status = if (healthy) 200 else 503
+                if (exchange.requestMethod == "HEAD") {
+                    exchange.sendResponseHeaders(status, -1)
+                    exchange.close()
+                } else {
+                    exchange.sendResponseHeaders(status, bytes.size.toLong())
+                    exchange.responseBody.use { it.write(bytes) }
+                }
             } catch (e: Exception) {
                 logger.warn("Health request failed", e)
                 val bytes = "{\"healthy\":false}".toByteArray(StandardCharsets.UTF_8)

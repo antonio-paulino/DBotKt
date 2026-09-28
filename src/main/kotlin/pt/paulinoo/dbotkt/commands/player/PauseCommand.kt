@@ -11,6 +11,7 @@ class PauseCommand(
     private val audioCommandManager: AudioManager,
 ) : Command {
     override val name: String = "pause"
+    override val requiresVoiceControl: Boolean = true
 
     override suspend fun execute(
         event: MessageReceivedEvent,
@@ -21,15 +22,8 @@ class PauseCommand(
         val textChannel = event.channel
 
         if (audioManager.isConnected) {
-            audioCommandManager.pause(textChannel, guild)
-            val embed =
-                Embed.create(
-                    EmbedLevel.INFO,
-                    "Playback paused.",
-                ).build()
-            event.channel.sendMessageEmbeds(embed).queue { message ->
-                message.delete().queueAfter(10, TimeUnit.SECONDS)
-            }
+            val result = audioCommandManager.pause(textChannel, guild)
+            replyWithAudioResult(event, result, "Playback paused.")
         } else {
             val embed =
                 Embed.create(

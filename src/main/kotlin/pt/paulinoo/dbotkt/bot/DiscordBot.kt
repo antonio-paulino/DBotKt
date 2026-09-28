@@ -2,6 +2,7 @@ package pt.paulinoo.dbotkt.bot
 
 import club.minnced.discord.jdave.interop.JDaveSessionFactory
 import com.sedmelluq.discord.lavaplayer.jdaudp.NativeAudioSendFactory
+import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.DelicateCoroutinesApi
 import kotlinx.coroutines.Dispatchers
@@ -15,25 +16,32 @@ import net.dv8tion.jda.api.events.interaction.component.ButtonInteractionEvent
 import net.dv8tion.jda.api.events.message.MessageReceivedEvent
 import net.dv8tion.jda.api.hooks.ListenerAdapter
 import net.dv8tion.jda.api.requests.GatewayIntent
+import org.slf4j.LoggerFactory
 import pt.paulinoo.dbotkt.commands.help.HelpPaginationListener
 import pt.paulinoo.dbotkt.di.ServiceLocator
 import pt.paulinoo.dbotkt.di.ServiceLocator.audioManager
 import pt.paulinoo.dbotkt.health.HealthServer
+import pt.paulinoo.dbotkt.metrics.BotMetrics
 import pt.paulinoo.dbotkt.player.listeners.ButtonListener
 import pt.paulinoo.dbotkt.player.listeners.EqualizerSelectListener
 import pt.paulinoo.dbotkt.player.listeners.LyricsSelectListener
 import pt.paulinoo.dbotkt.player.listeners.QueueButtonListener
 import pt.paulinoo.dbotkt.player.listeners.VoiceChannelEmptyListener
-import pt.paulinoo.dbotkt.stats.StatsService
 import java.time.Duration
 
 class DiscordBot() : CoroutineScope {
+    private val logger = LoggerFactory.getLogger(DiscordBot::class.java)
     private var token: String =
         System.getenv("DISCORD_TOKEN")
             ?: throw IllegalArgumentException("DISCORD_TOKEN environment variable is not set")
 
     private val job = SupervisorJob()
-    override val coroutineContext = Dispatchers.Default + job
+    private val exceptionHandler =
+        CoroutineExceptionHandler { _, error ->
+            BotMetrics.errorOccurred()
+            logger.error("Unhandled bot event", error)
+        }
+    override val coroutineContext = Dispatchers.Default + job + exceptionHandler
 
     @OptIn(DelicateCoroutinesApi::class)
     private val jda =
@@ -42,8 +50,6 @@ class DiscordBot() : CoroutineScope {
                 GatewayIntent.GUILD_MESSAGES,
                 GatewayIntent.MESSAGE_CONTENT,
                 GatewayIntent.GUILD_VOICE_STATES,
-                GatewayIntent.GUILD_MEMBERS,
-                GatewayIntent.GUILD_WEBHOOKS,
             )
             .addEventListeners(
                 object : ListenerAdapter() {
@@ -69,7 +75,7 @@ class DiscordBot() : CoroutineScope {
                 ButtonListener(audioManager),
                 HelpPaginationListener(),
                 EqualizerSelectListener(audioManager),
-                LyricsSelectListener(audioManager),
+                LyricsSelectListener(audioManager, this),
                 VoiceChannelEmptyListener(audioManager),
             )
             .setAudioModuleConfig(
@@ -95,23 +101,38 @@ class DiscordBot() : CoroutineScope {
     }
 
     private fun startHealthServer(): HealthServer? {
+        val enabled = System.getenv("HEALTH_ENABLED")?.toBooleanStrictOrNull() ?: true
+        if (!enabled) return null
         val portValue = System.getenv("HEALTH_PORT") ?: "8080"
         if (portValue.equals("off", ignoreCase = true) || portValue.isBlank()) return null
-        val port = portValue.toIntOrNull() ?: return null
+        val port =
+            portValue.toIntOrNull()
+                ?.takeIf { it in 1..65_535 }
+                ?: throw IllegalArgumentException("HEALTH_PORT must be a number between 1 and 65535, or 'off'")
 
         return HealthServer(port) {
-            val snapshot = StatsService.gather(jda, audioManager)
-            snapshot.healthy to StatsService.toJson(snapshot)
+            val healthy = jda.status == net.dv8tion.jda.api.JDA.Status.CONNECTED
+            healthy to "{\"healthy\":$healthy,\"status\":\"${jda.status.name}\"}"
         }.also { it.start() }
     }
 
     fun shutdown() {
         healthServer?.stop()
-        jda.shutdown()
-        if (!jda.awaitShutdown(Duration.ofSeconds(10))) {
-            jda.shutdownNow()
-            jda.awaitShutdown()
-            job.cancel()
+        try {
+            audioManager.shutdown()
+        } catch (e: Exception) {
+            BotMetrics.errorOccurred()
+            logger.error("Failed to close audio resources cleanly", e)
+        } finally {
+            try {
+                jda.shutdown()
+                if (!jda.awaitShutdown(Duration.ofSeconds(10))) {
+                    jda.shutdownNow()
+                    jda.awaitShutdown()
+                }
+            } finally {
+                job.cancel()
+            }
         }
     }
 }

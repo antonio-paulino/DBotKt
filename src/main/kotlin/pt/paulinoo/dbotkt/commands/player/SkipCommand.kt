@@ -11,6 +11,7 @@ class SkipCommand(
     private val audioCommandManager: AudioManager,
 ) : Command {
     override val name: String = "skip"
+    override val requiresVoiceControl: Boolean = true
 
     override suspend fun execute(
         event: MessageReceivedEvent,
@@ -21,15 +22,8 @@ class SkipCommand(
         val textChannel = event.channel
 
         if (audioManager.isConnected) {
-            audioCommandManager.skip(textChannel, guild)
-            val embed =
-                Embed.create(
-                    description = "Skipped to the next track.",
-                    level = EmbedLevel.INFO,
-                ).build()
-            event.channel.sendMessageEmbeds(embed).queue { message ->
-                message.delete().queueAfter(10, TimeUnit.SECONDS)
-            }
+            val result = audioCommandManager.skip(textChannel, guild)
+            replyWithAudioResult(event, result, "Skipped to the next track.")
         } else {
             val embed =
                 Embed.create(

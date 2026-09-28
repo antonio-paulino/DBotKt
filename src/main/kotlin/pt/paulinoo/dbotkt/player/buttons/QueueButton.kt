@@ -12,6 +12,7 @@ import java.util.concurrent.TimeUnit
 
 class QueueButton(private val audioManager: AudioManager) : CustomButton {
     override val customId: String = "queue_button"
+    override val requiresVoiceControl: Boolean = false
 
     override suspend fun handle(event: ButtonInteractionEvent) {
         val channel = event.channel
@@ -42,7 +43,7 @@ class QueueButton(private val audioManager: AudioManager) : CustomButton {
             return
         }
 
-        val queue = audioPlayer.queue
+        val queue = audioPlayer.queueSnapshot()
         val totalPages = (queue.size + 9) / 10
         val page = 1
         val embed = PlayerEmbed.showQueuePaginated(channel, guild, page, audioManager)

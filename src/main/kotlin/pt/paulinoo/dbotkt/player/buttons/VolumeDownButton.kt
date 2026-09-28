@@ -19,28 +19,18 @@ class VolumeDownButton(private val audioManager: AudioManager) : CustomButton {
         val player = audioManager.getGuildPlayer(guild)
 
         if (player == null) {
-            val embed =
-                Embed.create(
-                    EmbedLevel.ERROR,
-                    "No player found for this guild.",
-                ).build()
-            event.channel.sendMessageEmbeds(embed).queue { message ->
-                message.delete().queueAfter(10, TimeUnit.SECONDS)
-            }
+            event.reply("There is no active player in this server.").setEphemeral(true).queue()
             return
         }
 
-        if (player.player.volume > 0) {
-            val newVolume = (player.player.volume - 10).coerceAtLeast(0)
-            audioManager.setVolume(textChannel, guild, newVolume)
-        }
-
-        event.deferEdit().queue()
+        val newVolume = (player.player.volume - 10).coerceAtLeast(0)
+        val result = audioManager.setVolume(textChannel, guild, newVolume)
+        if (!event.acknowledge(result)) return
 
         val embed =
             Embed.create(
                 EmbedLevel.INFO,
-                "Volume decreased.",
+                "Volume is now $newVolume%.",
             ).build()
 
         event.channel.sendMessageEmbeds(embed).queue { message ->

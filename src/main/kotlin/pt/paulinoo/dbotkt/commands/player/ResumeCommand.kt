@@ -11,6 +11,7 @@ class ResumeCommand(
     private val audioCommandManager: AudioManager,
 ) : Command {
     override val name: String = "resume"
+    override val requiresVoiceControl: Boolean = true
 
     override suspend fun execute(
         event: MessageReceivedEvent,
@@ -21,15 +22,8 @@ class ResumeCommand(
         val textChannel = event.channel
 
         if (audioManager.isConnected) {
-            audioCommandManager.resume(textChannel, guild)
-            val embed =
-                Embed.create(
-                    description = "Playback resumed.",
-                    level = EmbedLevel.INFO,
-                ).build()
-            textChannel.sendMessageEmbeds(embed).queue { message ->
-                message.delete().queueAfter(10, TimeUnit.SECONDS)
-            }
+            val result = audioCommandManager.resume(textChannel, guild)
+            replyWithAudioResult(event, result, "Playback resumed.")
         } else {
             val embed =
                 Embed.create(

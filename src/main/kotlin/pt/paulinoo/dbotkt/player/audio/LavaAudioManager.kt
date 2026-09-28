@@ -116,16 +116,20 @@ class LavaAudioManager(
     private fun getOrCreatePlayer(
         guild: Guild,
         channel: MessageChannel,
-    ): GuildAudioPlayer =
-        players.computeIfAbsent(guild.idLong) {
-            val player = GuildAudioPlayer(playerManager.createPlayer())
-            val scheduler = TrackScheduler(player.queue, guild, channel, this)
-            player.scheduler = scheduler
-            player.player.addListener(scheduler)
-            guild.audioManager.sendingHandler = LavaPlayerAudioSendHandler(player.player)
-            applyPersistedSettings(player, guild.idLong)
-            player
-        }
+    ): GuildAudioPlayer {
+        val player =
+            players.computeIfAbsent(guild.idLong) {
+                val created = GuildAudioPlayer(playerManager.createPlayer())
+                val scheduler = TrackScheduler(created, guild, channel, this)
+                created.scheduler = scheduler
+                created.player.addListener(scheduler)
+                guild.audioManager.sendingHandler = LavaPlayerAudioSendHandler(created.player)
+                applyPersistedSettings(created, guild.idLong)
+                created
+            }
+        player.scheduler?.updateChannel(channel)
+        return player
+    }
 
     /** Restores the guild's saved volume and equalizer onto a freshly created player. */
     private fun applyPersistedSettings(
@@ -156,9 +160,9 @@ class LavaAudioManager(
             trackUrl,
             object : AudioLoadResultHandler {
                 override fun trackLoaded(track: AudioTrack) {
+                    if (players[guild.idLong] !== player) return
                     track.userData = TrackMetadata(requesterId = requesterId)
-                    if (!player.player.startTrack(track, true)) {
-                        player.queue.add(track)
+                    if (!player.startOrQueue(listOf(track))) {
                         logger.info("Added track to queue: ${track.info.title}")
                         val embed =
                             Embed.create(
@@ -185,12 +189,16 @@ class LavaAudioManager(
                 }
 
                 override fun playlistLoaded(playlist: AudioPlaylist) {
+                    if (players[guild.idLong] !== player) return
                     playlist.tracks.forEach { it.userData = TrackMetadata(requesterId) }
                     val firstTrack = playlist.selectedTrack ?: playlist.tracks.firstOrNull()
                     if (firstTrack != null) {
+                        firstTrack.userData = TrackMetadata(requesterId)
+                        val orderedTracks = listOf(firstTrack) + playlist.tracks.filterNot { it === firstTrack }
                         if (queueAll) {
-                            playlist.tracks.drop(1).forEach { player.queue.add(it) }
-                            logger.info("Playlist loaded: ${playlist.name}, queue size is now ${player.queue.size + 1}")
+                            player.startOrQueue(orderedTracks)
+                            PlayerMessageManager.sendOrUpdatePlayerMessage(channel, guild, this@LavaAudioManager)
+                            logger.info("Playlist loaded: ${playlist.name}, queue size is now ${player.queueSize()}")
                             val embed =
                                 Embed.create(
                                     EmbedLevel.INFO,
@@ -201,7 +209,8 @@ class LavaAudioManager(
                                 it.delete().queueAfter(10, TimeUnit.SECONDS)
                             }
                         } else {
-                            if (player.player.playingTrack == null) {
+                            val started = player.startOrQueue(listOf(firstTrack))
+                            if (started) {
                                 logger.info("Now playing: ${firstTrack.info.title}")
                                 val embed =
                                     Embed.create(
@@ -226,15 +235,11 @@ class LavaAudioManager(
                                 }
                             }
                         }
-                        if (player.player.startTrack(firstTrack, true)) {
-                            player.queue.remove(firstTrack)
-                        } else {
-                            player.queue.add(firstTrack)
-                        }
                     }
                 }
 
                 override fun noMatches() {
+                    if (players[guild.idLong] !== player) return
                     logger.warn("No matches found for $trackUrl")
                     val embed =
                         Embed.create(
@@ -246,9 +251,11 @@ class LavaAudioManager(
                         it.delete().queueAfter(10, TimeUnit.SECONDS)
                     }
                     PlayerMessageManager.sendOrUpdatePlayerMessage(channel, guild, this@LavaAudioManager)
+                    releaseIdlePlayer(channel, guild, player)
                 }
 
                 override fun loadFailed(exception: FriendlyException) {
+                    if (players[guild.idLong] !== player) return
                     logger.error("Track load failed", exception)
                     val embed =
                         Embed.create(
@@ -260,6 +267,7 @@ class LavaAudioManager(
                         it.delete().queueAfter(10, TimeUnit.SECONDS)
                     }
                     PlayerMessageManager.sendOrUpdatePlayerMessage(channel, guild, this@LavaAudioManager)
+                    releaseIdlePlayer(channel, guild, player)
                 }
             },
         )
@@ -274,6 +282,16 @@ class LavaAudioManager(
         loadAndPlay(channel, guild, trackUrl, requesterId, queueAll = true)
     }
 
+    private fun releaseIdlePlayer(
+        channel: MessageChannel,
+        guild: Guild,
+        player: GuildAudioPlayer,
+    ) {
+        if (player.player.playingTrack == null && player.isQueueEmpty() && players[guild.idLong] === player) {
+            stop(channel, guild)
+        }
+    }
+
     override fun loadAndPlaySong(
         channel: MessageChannel,
         guild: Guild,
@@ -286,17 +304,22 @@ class LavaAudioManager(
     override fun pause(
         channel: MessageChannel,
         guild: Guild,
-    ) {
-        getOrCreatePlayer(guild, channel).player.isPaused = true
+    ): AudioActionResult {
+        val player = players[guild.idLong] ?: return AudioActionResult.NO_PLAYER
+        if (player.player.playingTrack == null) return AudioActionResult.NOTHING_PLAYING
+        player.player.isPaused = true
         logger.info("Paused playback in guild ${guild.name}")
         PlayerMessageManager.sendOrUpdatePlayerMessage(channel, guild, this)
+        return AudioActionResult.SUCCESS
     }
 
     override fun togglePause(
         channel: MessageChannel,
         guild: Guild,
-    ) {
-        val player = getOrCreatePlayer(guild, channel).player
+    ): AudioActionResult {
+        val guildPlayer = players[guild.idLong] ?: return AudioActionResult.NO_PLAYER
+        val player = guildPlayer.player
+        if (player.playingTrack == null) return AudioActionResult.NOTHING_PLAYING
         player.isPaused = !player.isPaused
         logger.info(
             if (player.isPaused) {
@@ -306,6 +329,7 @@ class LavaAudioManager(
             },
         )
         PlayerMessageManager.sendOrUpdatePlayerMessage(channel, guild, this)
+        return AudioActionResult.SUCCESS
     }
 
     override fun isPaused(guild: Guild): Boolean = players[guild.idLong]?.isPaused ?: false
@@ -313,72 +337,72 @@ class LavaAudioManager(
     override fun resume(
         channel: MessageChannel,
         guild: Guild,
-    ) {
-        getOrCreatePlayer(guild, channel).player.isPaused = false
+    ): AudioActionResult {
+        val player = players[guild.idLong] ?: return AudioActionResult.NO_PLAYER
+        if (player.player.playingTrack == null) return AudioActionResult.NOTHING_PLAYING
+        player.player.isPaused = false
         logger.info("Resumed playback in guild ${guild.name}")
         PlayerMessageManager.sendOrUpdatePlayerMessage(channel, guild, this)
+        return AudioActionResult.SUCCESS
     }
 
     override fun stop(
         channel: MessageChannel,
         guild: Guild,
-    ) {
-        val player = getOrCreatePlayer(guild, channel)
+    ): AudioActionResult {
+        val player = players.remove(guild.idLong) ?: return AudioActionResult.NO_PLAYER
         player.player.stopTrack()
         player.scheduler?.shutdown()
         player.player.destroy()
         PlayerMessageManager.removePlayerMessage(guild)
-        player.queue.clear()
-        players.remove(guild.idLong)
+        player.clearQueue()
         guild.audioManager.closeAudioConnection()
         logger.info("Stopped playback and cleared queue in guild ${guild.name}")
+        return AudioActionResult.SUCCESS
     }
 
     override fun skip(
         channel: MessageChannel,
         guild: Guild,
-    ) {
-        val player = getOrCreatePlayer(guild, channel)
-        val queue = player.queue
-        if (queue.isEmpty()) {
+    ): AudioActionResult {
+        val player = players[guild.idLong] ?: return AudioActionResult.NO_PLAYER
+        val nextTrack = player.playNext()
+        if (nextTrack == null) {
             logger.info("No more tracks to skip to in guild ${guild.name}")
-            return
+            return AudioActionResult.EMPTY_QUEUE
         }
-        val nextTrack = queue.removeFirst()
-        player.player.playTrack(nextTrack)
         logger.info("Skipped to next track: ${nextTrack.info.title} in guild ${guild.name}")
         PlayerMessageManager.sendOrUpdatePlayerMessage(channel, guild, this)
+        return AudioActionResult.SUCCESS
     }
 
     override fun skipTo(
         channel: MessageChannel,
         guild: Guild,
         trackNumber: Int,
-    ) {
-        val player = getOrCreatePlayer(guild, channel)
-        val queue = player.queue
-
-        if (trackNumber !in 0 until queue.size) {
+    ): AudioActionResult {
+        val player = players[guild.idLong] ?: return AudioActionResult.NO_PLAYER
+        val trackToSkipTo = player.skipToAndPlay(trackNumber)
+        if (trackToSkipTo == null) {
             logger.warn("Invalid track number: $trackNumber in guild ${guild.name}")
-            return
+            return AudioActionResult.INVALID_POSITION
         }
-
-        val trackToSkipTo = (0..trackNumber).map { queue.removeFirst() }.last()
-        player.player.playTrack(trackToSkipTo)
         logger.info("Skipped to track number $trackNumber in guild ${guild.name}")
         PlayerMessageManager.sendOrUpdatePlayerMessage(channel, guild, this)
+        return AudioActionResult.SUCCESS
     }
 
     override fun setVolume(
         channel: MessageChannel,
         guild: Guild,
         volume: Int,
-    ) {
-        val player = getOrCreatePlayer(guild, channel)
+    ): AudioActionResult {
+        val player = players[guild.idLong] ?: return AudioActionResult.NO_PLAYER
         player.player.volume = volume
         guildSettings.update(guild.idLong) { it.copy(volume = volume) }
         logger.info("Set volume to $volume in guild ${guild.name}")
         PlayerMessageManager.sendOrUpdatePlayerMessage(channel, guild, this)
+        return AudioActionResult.SUCCESS
     }
 
     override fun swap(
@@ -386,83 +410,74 @@ class LavaAudioManager(
         guild: Guild,
         first: Int,
         second: Int,
-    ) {
-        val queue = players[guild.idLong]?.queue ?: return
-
-        if (first !in 1..queue.size || second !in 1..queue.size) {
+    ): AudioActionResult {
+        val player = players[guild.idLong] ?: return AudioActionResult.NO_PLAYER
+        if (!player.swap(first - 1, second - 1)) {
             logger.warn("Invalid track indices: $first, $second in guild ${guild.name}")
-            return
+            return AudioActionResult.INVALID_POSITION
         }
-
-        val tmp = queue[first - 1]
-        queue[first - 1] = queue[second - 1]
-        queue[second - 1] = tmp
 
         logger.info("Swapped tracks at indices $first and $second in guild ${guild.name}")
         PlayerMessageManager.sendOrUpdatePlayerMessage(channel, guild, this)
+        return AudioActionResult.SUCCESS
     }
 
     override fun remove(
         channel: MessageChannel,
         guild: Guild,
         trackNumber: Int,
-    ) {
-        val queue = players[guild.idLong]?.queue ?: return
-
-        if (trackNumber !in 0 until queue.size) {
+    ): AudioActionResult {
+        val player = players[guild.idLong] ?: return AudioActionResult.NO_PLAYER
+        val removedTrack = player.removeAt(trackNumber)
+        if (removedTrack == null) {
             logger.warn("Invalid track number: $trackNumber in guild ${guild.name}")
-            return
+            return AudioActionResult.INVALID_POSITION
         }
-
-        val removedTrack = queue.removeAt(trackNumber)
         logger.info("Removed track: ${removedTrack.info.title} at index $trackNumber in guild ${guild.name}")
         PlayerMessageManager.sendOrUpdatePlayerMessage(channel, guild, this)
+        return AudioActionResult.SUCCESS
     }
 
     override fun shuffle(
         channel: MessageChannel,
         guild: Guild,
-    ) {
-        val player = players[guild.idLong] ?: return
-        val queue = player.queue
-
-        if (queue.isEmpty()) {
+    ): AudioActionResult {
+        val player = players[guild.idLong] ?: return AudioActionResult.NO_PLAYER
+        if (player.isQueueEmpty()) {
             logger.warn("Cannot shuffle an empty queue in guild ${guild.name}")
-            return
+            return AudioActionResult.EMPTY_QUEUE
         }
-
-        player.queue = ArrayDeque(queue.shuffled().map { it.cloneTrack() })
-        logger.info("Shuffled the queue in guild ${guild.name}, new size is ${player.queue.size}")
+        player.shuffleQueue()
+        logger.info("Shuffled the queue in guild ${guild.name}, new size is ${player.queueSize()}")
         PlayerMessageManager.sendOrUpdatePlayerMessage(channel, guild, this)
+        return AudioActionResult.SUCCESS
     }
 
     override fun reverse(
         channel: MessageChannel,
         guild: Guild,
-    ) {
-        val player = players[guild.idLong] ?: return
-        val queue = player.queue
-
-        if (queue.isEmpty()) {
+    ): AudioActionResult {
+        val player = players[guild.idLong] ?: return AudioActionResult.NO_PLAYER
+        if (player.isQueueEmpty()) {
             logger.warn("Cannot reverse an empty queue in guild ${guild.name}")
-            return
+            return AudioActionResult.EMPTY_QUEUE
         }
-
-        player.queue = ArrayDeque(queue.reversed().map { it.cloneTrack() })
-        logger.info("Reversed the queue in guild ${guild.name}, new size is ${player.queue.size}")
+        player.reverseQueue()
+        logger.info("Reversed the queue in guild ${guild.name}, new size is ${player.queueSize()}")
         PlayerMessageManager.sendOrUpdatePlayerMessage(channel, guild, this)
+        return AudioActionResult.SUCCESS
     }
 
     override fun toggleLoop(
         channel: MessageChannel,
         guild: Guild,
-    ) {
-        val player = getOrCreatePlayer(guild, channel)
+    ): AudioActionResult {
+        val player = players[guild.idLong] ?: return AudioActionResult.NO_PLAYER
 
         player.loopMode =
             when (player.loopMode) {
                 LoopMode.NONE -> LoopMode.SINGLE
-                LoopMode.SINGLE -> if (player.queue.isEmpty()) LoopMode.NONE else LoopMode.QUEUE
+                LoopMode.SINGLE -> if (player.isQueueEmpty()) LoopMode.NONE else LoopMode.QUEUE
                 LoopMode.QUEUE -> LoopMode.NONE
             }
 
@@ -487,14 +502,15 @@ class LavaAudioManager(
         }
 
         PlayerMessageManager.sendOrUpdatePlayerMessage(channel, guild, this)
+        return AudioActionResult.SUCCESS
     }
 
     override fun setEqualizer(
         channel: MessageChannel,
         guild: Guild,
         preset: EqualizerPreset,
-    ) {
-        val player = getOrCreatePlayer(guild, channel)
+    ): AudioActionResult {
+        val player = players[guild.idLong] ?: return AudioActionResult.NO_PLAYER
         player.equalizerPreset = preset
 
         if (preset == EqualizerPreset.FLAT) {
@@ -510,6 +526,7 @@ class LavaAudioManager(
         guildSettings.update(guild.idLong) { it.copy(equalizer = preset.id) }
         logger.info("Set equalizer to ${preset.displayName} in guild ${guild.name}")
         PlayerMessageManager.sendOrUpdatePlayerMessage(channel, guild, this)
+        return AudioActionResult.SUCCESS
     }
 
     override fun getGuildPlayer(guild: Guild): GuildAudioPlayer? = players[guild.idLong]
@@ -517,11 +534,13 @@ class LavaAudioManager(
     override fun clearQueue(
         channel: MessageChannel,
         guild: Guild,
-    ) {
-        val player = getOrCreatePlayer(guild, channel)
-        player.queue.clear()
+    ): AudioActionResult {
+        val player = players[guild.idLong] ?: return AudioActionResult.NO_PLAYER
+        if (player.isQueueEmpty()) return AudioActionResult.EMPTY_QUEUE
+        player.clearQueue()
         logger.info("Cleared the queue in guild ${guild.name}")
         PlayerMessageManager.sendOrUpdatePlayerMessage(channel, guild, this)
+        return AudioActionResult.SUCCESS
     }
 
     override fun searchLyrics(guild: Guild): LyricsSearchResult {
@@ -535,8 +554,9 @@ class LavaAudioManager(
         val snapshot = players.values.toList()
         val playing = snapshot.count { it.player.playingTrack != null && !it.isPaused }
         val paused = snapshot.count { it.isPaused }
-        val queuedTracks = snapshot.sumOf { it.queue.size }
-        val queuedDurationMs = snapshot.sumOf { player -> player.queue.sumOf { it.duration } }
+        val queues = snapshot.map { it.queueSnapshot() }
+        val queuedTracks = queues.sumOf { it.size }
+        val queuedDurationMs = queues.sumOf { queue -> queue.sumOf { it.duration } }
 
         return AudioStats(
             totalPlayers = snapshot.size,
@@ -547,9 +567,17 @@ class LavaAudioManager(
         )
     }
 
-    private fun AudioTrack.cloneTrack(): AudioTrack {
-        val clone = makeClone()
-        clone.userData = userData
-        return clone
+    override fun shutdown() {
+        players.values.forEach { player ->
+            player.scheduler?.shutdown()
+            player.player.destroy()
+            player.clearQueue()
+        }
+        players.clear()
+        try {
+            lrcLib.shutdown()
+        } finally {
+            playerManager.shutdown()
+        }
     }
 }

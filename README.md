@@ -14,6 +14,8 @@ at the maximum Discord allows (48 kHz Opus, high-quality resampling).
 - **Equalizer** with presets (Flat, Bass Boost, Treble Boost, Pop, Rock, Jazz, Classical, Loudness) via a select menu or `!eq`, using Lavaplayer's native 15-band PCM equalizer (Flat = zero added CPU)
 - **Lyrics** via [LRCLIB](https://lrclib.net) with a **pick-from-results** menu — choose the exact version (synced or plain)
 - Loop modes (single / queue), shuffle, reverse, swap, remove, skip-to, paginated queue
+- Playback controls are restricted to users in the bot's voice channel; members with
+  **Manage Server** can control an existing player from another channel
 - **Persisted per-server settings** (prefix, volume, equalizer) restored on restart
 - Per-user command **cooldown** to throttle spam
 - **Health endpoint** (`GET /health`) + Docker `HEALTHCHECK`, and cumulative metrics (tracks played, commands, errors)
@@ -47,7 +49,8 @@ Environment variables:
 | `YT_REFRESH_TOKEN` | ➖ | — | YouTube OAuth2 refresh token (enables OAuth on the native source) |
 | `YT_CIPHER` | ➖ | — | URL of a yt-cipher instance for remote signature solving |
 | `YT_CIPHER_PASSWORD` | ➖ | — | Password/token for the yt-cipher instance |
-| `HEALTH_PORT` | ➖ | `8080` | Port for the `GET /health` endpoint; set to `off` to disable |
+| `HEALTH_PORT` | ➖ | `8080` | Port for the `GET /health` endpoint |
+| `HEALTH_ENABLED` | ➖ | `true` | Set to `false` to disable the health endpoint and Docker health probe |
 | `COMMAND_COOLDOWN_SECONDS` | ➖ | `2` | Per-user, per-command cooldown to throttle spam (`0` disables) |
 | `GUILD_SETTINGS_FILE` | ➖ | `data/guild-settings.json` | Where per-guild settings are persisted |
 
@@ -85,6 +88,11 @@ Default prefix `!` (configurable via `PREFIXES`):
 
 The persistent player message also exposes buttons and an equalizer/lyrics selector.
 
+Starting playback requires the user to be connected to a voice channel. Commands and
+player controls that change playback require the user to be in the same voice channel
+as the bot. Members with **Manage Server** may control an existing player from outside
+that channel. Read-only queue and lyrics controls remain available to everyone.
+
 Per-server settings (prefix, volume, equalizer) are persisted to disk
 ([`GUILD_SETTINGS_FILE`](#configuration)) and restored on restart.
 
@@ -97,10 +105,10 @@ and container healthchecks:
 curl http://localhost:8080/health
 ```
 
-It returns **200** with a JSON snapshot (gateway ping, uptime, guilds/members, players,
-queue, cumulative totals, memory, CPU, threads) when the Discord gateway is connected, and
-**503** otherwise. The Docker image declares a `HEALTHCHECK` against it, so orchestrators
-can detect and restart an unhealthy bot. Set `HEALTH_PORT=off` to disable.
+It returns **200** with a minimal JSON status when the Discord gateway is connected, and
+**503** otherwise. Detailed operational statistics remain available only through the
+admin commands. The Docker image declares a `HEALTHCHECK` against this endpoint, so
+orchestrators can detect an unhealthy bot. Set `HEALTH_ENABLED=false` to disable it.
 
 ## Setup
 
@@ -116,7 +124,8 @@ can detect and restart an unhealthy bot. Set `HEALTH_PORT=off` to disable.
    ```bash
    ./gradlew build
    ```
-   This produces a fat jar `DBotKt.jar` in the project root.
+   This produces a fat jar `DBotKt.jar` in the project root using Shadow, including merged
+   service metadata required by runtime libraries.
 
 4. **Run the bot:**
    ```bash
@@ -155,6 +164,9 @@ docker run -d \
   -e YT_REFRESH_TOKEN=${YT_REFRESH_TOKEN} \
   -e YT_CIPHER=${YT_CIPHER} \
   -e YT_CIPHER_PASSWORD=${YT_CIPHER_PASSWORD} \
+  -e HEALTH_ENABLED=true \
+  -e HEALTH_PORT=8080 \
+  -p 8080:8080 \
   paulinoo/dbotkt:latest
 ```
 

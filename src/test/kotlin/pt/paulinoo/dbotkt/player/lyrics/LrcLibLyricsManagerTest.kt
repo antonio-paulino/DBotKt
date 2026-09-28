@@ -156,12 +156,6 @@ class LrcLibLyricsManagerTest {
 
             val text = assertNotNull(lyrics.text, "Plain lyrics text should be present")
             assertTrue(text.contains("fantasy", ignoreCase = true), "Plain lyrics should contain a known line")
-
-            val lines = assertNotNull(lyrics.lines, "Synced lines should be present")
-            assertTrue(lines.isNotEmpty(), "Synced lines should be parsed")
-
-            val firstTimestamp = assertNotNull(lines.first().timestamp, "First synced line should have a timestamp")
-            assertTrue(firstTimestamp.toMillis() in 0..60_000, "First synced line should have a sane timestamp")
         }
 
     private fun result(

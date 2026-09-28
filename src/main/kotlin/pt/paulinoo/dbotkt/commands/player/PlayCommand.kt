@@ -11,6 +11,7 @@ class PlayCommand(
     private val audioCommandManager: AudioManager,
 ) : Command {
     override val name: String = "play"
+    override val requiresVoiceControl: Boolean = true
 
     override suspend fun execute(
         event: MessageReceivedEvent,

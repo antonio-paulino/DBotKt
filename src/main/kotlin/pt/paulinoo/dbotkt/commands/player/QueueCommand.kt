@@ -36,7 +36,7 @@ class QueueCommand(
             return
         }
 
-        val queue = audioPlayer.queue
+        val queue = audioPlayer.queueSnapshot()
         val totalPages = (queue.size + 9) / 10
         val currentPage = page.coerceAtMost(totalPages.coerceAtLeast(1))
         val embed = PlayerEmbed.showQueuePaginated(channel, guild, currentPage, audioCommandManager)

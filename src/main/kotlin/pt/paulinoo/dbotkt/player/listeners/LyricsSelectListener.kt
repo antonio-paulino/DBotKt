@@ -2,7 +2,6 @@ package pt.paulinoo.dbotkt.player.listeners
 
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
 import net.dv8tion.jda.api.events.interaction.component.StringSelectInteractionEvent
 import net.dv8tion.jda.api.hooks.ListenerAdapter
@@ -13,9 +12,8 @@ import pt.paulinoo.dbotkt.player.lyrics.LyricsView
 
 class LyricsSelectListener(
     private val audioManager: AudioManager,
+    private val scope: CoroutineScope,
 ) : ListenerAdapter() {
-    private val scope = CoroutineScope(Dispatchers.IO + SupervisorJob())
-
     override fun onStringSelectInteraction(event: StringSelectInteractionEvent) {
         if (event.componentId != LyricsView.SELECT_ID) return
 
@@ -24,7 +22,7 @@ class LyricsSelectListener(
         // Acknowledge immediately; fetching the chosen version is a blocking HTTP call.
         event.deferEdit().queue()
 
-        scope.launch {
+        scope.launch(Dispatchers.IO) {
             val result = audioManager.getLyricsResult(id)
             val embed =
                 if (result == null) {

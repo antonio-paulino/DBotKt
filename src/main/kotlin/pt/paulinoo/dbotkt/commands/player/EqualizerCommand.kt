@@ -12,6 +12,7 @@ class EqualizerCommand(
     private val audioCommandManager: AudioManager,
 ) : Command {
     override val name: String = "eq"
+    override val requiresVoiceControl: Boolean = true
 
     override suspend fun execute(
         event: MessageReceivedEvent,
@@ -49,15 +50,7 @@ class EqualizerCommand(
             return
         }
 
-        audioCommandManager.setEqualizer(event.channel, event.guild, preset)
-        val embed =
-            Embed.create(
-                title = "Equalizer Updated",
-                description = "Equalizer preset set to **${preset.displayName}**.",
-                level = EmbedLevel.INFO,
-            ).build()
-        event.channel.sendMessageEmbeds(embed).queue { message ->
-            message.delete().queueAfter(10, TimeUnit.SECONDS)
-        }
+        val result = audioCommandManager.setEqualizer(event.channel, event.guild, preset)
+        replyWithAudioResult(event, result, "Equalizer preset set to **${preset.displayName}**.")
     }
 }

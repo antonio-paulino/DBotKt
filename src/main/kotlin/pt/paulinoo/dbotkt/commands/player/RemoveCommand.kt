@@ -11,6 +11,7 @@ class RemoveCommand(
     private val audioCommandManager: AudioManager,
 ) : Command {
     override val name: String = "remove"
+    override val requiresVoiceControl: Boolean = true
 
     override suspend fun execute(
         event: MessageReceivedEvent,
@@ -44,15 +45,7 @@ class RemoveCommand(
         }
         val textChannel = event.channel
 
-        audioCommandManager.remove(textChannel, event.guild, index - 1)
-        val embed =
-            Embed.create(
-                title = "Song Removed",
-                description = "Song at index $index has been removed from the queue.",
-                level = EmbedLevel.INFO,
-            ).build()
-        event.channel.sendMessageEmbeds(embed).queue { message ->
-            message.delete().queueAfter(10, TimeUnit.SECONDS)
-        }
+        val result = audioCommandManager.remove(textChannel, event.guild, index - 1)
+        replyWithAudioResult(event, result, "Song at index $index has been removed from the queue.")
     }
 }

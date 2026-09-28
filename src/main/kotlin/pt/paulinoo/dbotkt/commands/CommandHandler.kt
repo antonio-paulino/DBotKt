@@ -6,6 +6,7 @@ import pt.paulinoo.dbotkt.config.GuildSettingsStore
 import pt.paulinoo.dbotkt.embed.Embed
 import pt.paulinoo.dbotkt.embed.EmbedLevel
 import pt.paulinoo.dbotkt.metrics.BotMetrics
+import pt.paulinoo.dbotkt.player.VoiceAccess
 import java.util.concurrent.TimeUnit
 
 class CommandHandler(
@@ -23,6 +24,8 @@ class CommandHandler(
             ?: emptyList()
 
     suspend fun handle(event: MessageReceivedEvent) {
+        if (!event.isFromGuild || event.author.isBot || event.message.isWebhookMessage) return
+
         val content = event.message.contentRaw
         val guildSettings = settings.get(event.guild.idLong)
 
@@ -38,6 +41,13 @@ class CommandHandler(
 
         val command = commandMap[name] ?: return
 
+        if (command.requiresVoiceControl) {
+            VoiceAccess.denialReason(event.guild, event.member)?.let { reason ->
+                sendTransient(event, EmbedLevel.WARNING, reason)
+                return
+            }
+        }
+
         val remaining = cooldowns.check(event.author.id, command.name)
         if (remaining > 0) {
             sendTransient(event, EmbedLevel.WARNING, "Slow down — try again in ${(remaining + 999) / 1000}s.")
@@ -52,6 +62,7 @@ class CommandHandler(
         } catch (e: Exception) {
             BotMetrics.errorOccurred()
             logger.error("Command '${command.name}' failed", e)
+            sendTransient(event, EmbedLevel.ERROR, "The command could not be completed. Please try again.")
         }
     }
 

@@ -11,6 +11,7 @@ class VolumeCommand(
     private val audioCommandManager: AudioManager,
 ) : Command {
     override val name: String = "volume"
+    override val requiresVoiceControl: Boolean = true
 
     override suspend fun execute(
         event: MessageReceivedEvent,
@@ -47,15 +48,7 @@ class VolumeCommand(
         }
         val textChannel = event.channel
 
-        audioCommandManager.setVolume(textChannel, event.guild, volume)
-        val embed =
-            Embed.create(
-                title = "Volume Set",
-                description = "Volume has been set to $volume.",
-                level = EmbedLevel.INFO,
-            ).build()
-        event.channel.sendMessageEmbeds(embed).queue { message ->
-            message.delete().queueAfter(10, TimeUnit.SECONDS)
-        }
+        val result = audioCommandManager.setVolume(textChannel, event.guild, volume)
+        replyWithAudioResult(event, result, "Volume has been set to $volume.")
     }
 }

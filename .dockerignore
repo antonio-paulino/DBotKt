@@ -5,5 +5,10 @@
 .gradle
 build
 .idea
+.env
+.env.*
+docker-compose.local.yml
+data
+out
 *.iml
 DBotKt.jar

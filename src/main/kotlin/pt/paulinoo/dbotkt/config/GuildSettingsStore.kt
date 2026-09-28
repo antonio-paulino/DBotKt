@@ -2,6 +2,7 @@ package pt.paulinoo.dbotkt.config
 
 import com.sedmelluq.discord.lavaplayer.tools.JsonBrowser
 import org.slf4j.LoggerFactory
+import java.nio.file.AtomicMoveNotSupportedException
 import java.nio.file.Files
 import java.nio.file.Path
 import java.nio.file.StandardCopyOption
@@ -26,11 +27,19 @@ class GuildSettingsStore(private val path: Path) {
     fun update(
         guildId: Long,
         transform: (GuildSettings) -> GuildSettings,
-    ): GuildSettings {
-        val updated = settings.compute(guildId) { _, current -> transform(current ?: GuildSettings()) }!!
-        persist()
-        return updated
-    }
+    ): GuildSettings =
+        synchronized(writeLock) {
+            val previous = settings[guildId]
+            val updated = transform(previous ?: GuildSettings())
+            settings[guildId] = updated
+            try {
+                persist()
+                updated
+            } catch (e: Exception) {
+                if (previous == null) settings.remove(guildId) else settings[guildId] = previous
+                throw IllegalStateException("Failed to persist guild settings to $path", e)
+            }
+        }
 
     private fun load() {
         if (!Files.exists(path)) return
@@ -54,14 +63,14 @@ class GuildSettingsStore(private val path: Path) {
 
     private fun persist() {
         synchronized(writeLock) {
+            val json = serializeAll(settings.toMap())
+            path.toAbsolutePath().parent?.let { Files.createDirectories(it) }
+            val tmp = path.resolveSibling("${path.fileName}.tmp")
+            Files.writeString(tmp, json)
             try {
-                val json = serializeAll(settings.toMap())
-                path.toAbsolutePath().parent?.let { Files.createDirectories(it) }
-                val tmp = path.resolveSibling("${path.fileName}.tmp")
-                Files.writeString(tmp, json)
+                Files.move(tmp, path, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING)
+            } catch (_: AtomicMoveNotSupportedException) {
                 Files.move(tmp, path, StandardCopyOption.REPLACE_EXISTING)
-            } catch (e: Exception) {
-                logger.error("Failed to persist guild settings to {}", path, e)
             }
         }
     }

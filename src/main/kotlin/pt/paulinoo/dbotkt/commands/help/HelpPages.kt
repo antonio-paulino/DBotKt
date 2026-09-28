@@ -47,6 +47,8 @@ object HelpPages {
 
                 `${p}stop`
                 Stop playback, clear the entire queue and leave the voice channel.
+
+                **Voice access:** To start playback, join a voice channel. Controls that change playback require you to be in the same channel as the bot. Members with **Manage Server** may control an existing player from another channel.
                 """.trimIndent()
             },
             HelpEntry("📋 Queue Management") { p ->
@@ -68,6 +70,8 @@ object HelpPages {
 
                 `${p}remove <index>`
                 Remove a specific track from the queue by its position number.
+
+                Viewing the queue is available to everyone. Commands that change it follow the voice access rules shown on the Playback page.
                 """.trimIndent()
             },
             HelpEntry("🎧 Audio & Equalizer") { p ->
@@ -109,24 +113,24 @@ object HelpPages {
                 Show the current server settings (prefix, volume, equalizer). *Requires Manage Server or Bot Admin.*
                 """.trimIndent()
             },
-            HelpEntry("🛡️ Admin & Monitoring", adminOnly = true) { _ ->
+            HelpEntry("🛡️ Admin & Monitoring", adminOnly = true) { p ->
                 """
                 These commands are restricted to **Bot Admins** (users listed in `ADMIN_IDS`).
 
-                `!stats`
+                `${p}stats`
                 Full health & statistics panel: uptime, gateway ping, servers, members, voice connections, players, queue, cumulative totals (tracks played, commands, errors), heap memory, CPU, threads, JVM and OS info.
 
-                `!servers`
+                `${p}servers`
                 List all servers the bot is connected to.
 
                 `/stats`
-                Same health panel as `!stats`, but as an ephemeral slash command (only you see the response).
+                Same health panel as `${p}stats`, but as an ephemeral slash command (only you see the response).
 
                 `/ping`
                 Shows the bot's gateway and REST API latency.
 
                 **Health endpoint:**
-                The bot exposes `GET /health` on the configured port (default `8080`). Returns 200 + JSON when healthy, 503 when the Discord gateway is down. Used by Docker's `HEALTHCHECK` and external monitoring.
+                When enabled, the bot exposes `GET /health` on the configured port (default `8080`). Returns 200 + a minimal JSON status when healthy, or 503 when the Discord gateway is down. Used by Docker's `HEALTHCHECK` and external monitoring.
                 """.trimIndent()
             },
         )

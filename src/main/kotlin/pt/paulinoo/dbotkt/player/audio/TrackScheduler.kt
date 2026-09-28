@@ -20,11 +20,14 @@ import pt.paulinoo.dbotkt.player.embed.PlayerMessageManager
 import kotlin.time.Duration.Companion.minutes
 
 class TrackScheduler(
-    private val queue: ArrayDeque<AudioTrack>,
+    private val guildPlayer: GuildAudioPlayer,
     private val guild: Guild,
-    private val channel: MessageChannel,
+    channel: MessageChannel,
     private val audioManager: AudioManager,
 ) : AudioEventAdapter() {
+    @Volatile
+    private var channel: MessageChannel = channel
+
     private val scope = CoroutineScope(Dispatchers.Default + SupervisorJob())
     private var disconnectJob: Job? = null
 
@@ -34,28 +37,9 @@ class TrackScheduler(
         endReason: AudioTrackEndReason,
     ) {
         if (endReason.mayStartNext) {
-            val guildPlayer = audioManager.getGuildPlayer(guild) ?: return
+            if (audioManager.getGuildPlayer(guild) !== guildPlayer) return
 
-            when (guildPlayer.loopMode) {
-                LoopMode.SINGLE -> {
-                    val cloned = track.makeClone()
-                    cloned.userData = track.userData
-                    player.startTrack(cloned, false)
-                    return
-                }
-
-                LoopMode.QUEUE -> {
-                    val cloned = track.makeClone()
-                    cloned.userData = track.userData
-                    queue.addLast(cloned)
-                }
-
-                LoopMode.NONE -> Unit
-            }
-            if (queue.isNotEmpty()) {
-                val next = queue.removeFirst()
-                player.startTrack(next, false)
-            } else {
+            if (!guildPlayer.playNextAfter(track)) {
                 PlayerMessageManager.removePlayerMessage(guild)
 
                 disconnectJob =
@@ -107,6 +91,10 @@ class TrackScheduler(
     }
 
     /** Cancels any pending inactivity job and releases this scheduler's coroutine scope. */
+    fun updateChannel(channel: MessageChannel) {
+        this.channel = channel
+    }
+
     fun shutdown() {
         disconnectJob?.cancel()
         disconnectJob = null

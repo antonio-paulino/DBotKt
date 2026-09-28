@@ -7,8 +7,12 @@ import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
 class HealthServerTest {
-    private fun get(port: Int): Pair<Int, String> {
+    private fun request(
+        port: Int,
+        method: String = "GET",
+    ): Pair<Int, String> {
         val connection = URI("http://localhost:$port/health").toURL().openConnection() as HttpURLConnection
+        connection.requestMethod = method
         return try {
             val code = connection.responseCode
             val stream = if (code in 200..299) connection.inputStream else connection.errorStream
@@ -23,7 +27,7 @@ class HealthServerTest {
         val server = HealthServer(0) { true to "{\"healthy\":true}" }
         server.start()
         try {
-            val (code, body) = get(server.boundPort)
+            val (code, body) = request(server.boundPort)
             assertEquals(200, code)
             assertTrue(body.contains("\"healthy\":true"))
         } finally {
@@ -36,8 +40,20 @@ class HealthServerTest {
         val server = HealthServer(0) { false to "{\"healthy\":false}" }
         server.start()
         try {
-            val (code, _) = get(server.boundPort)
+            val (code, _) = request(server.boundPort)
             assertEquals(503, code)
+        } finally {
+            server.stop()
+        }
+    }
+
+    @Test
+    fun rejectsUnsupportedMethods() {
+        val server = HealthServer(0) { true to "{\"healthy\":true}" }
+        server.start()
+        try {
+            val (code, _) = request(server.boundPort, "POST")
+            assertEquals(405, code)
         } finally {
             server.stop()
         }

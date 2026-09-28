@@ -11,6 +11,7 @@ import pt.paulinoo.dbotkt.player.lyrics.LyricsView
 
 class LyricsButton(private val audioManager: AudioManager) : CustomButton {
     override val customId: String = "lyrics_button"
+    override val requiresVoiceControl: Boolean = false
 
     override suspend fun handle(event: ButtonInteractionEvent) {
         val guild =

@@ -15,11 +15,12 @@ services:
       - YTDLP_PATH=${YTDLP_PATH:-} # Optional: path to yt-dlp binary; if set, yt-dlp becomes the primary YouTube backend (image ships /usr/local/bin/yt-dlp)
       - YT_CIPHER=http://ejs-api:8001 # Optional: URL of the yt-cipher (ejs-api) service
       - YT_CIPHER_PASSWORD=${YT_CIPHER_PASSWORD} # Optional: password for the yt-cipher service
-      - HEALTH_PORT=${HEALTH_PORT:-8080} # GET /health endpoint port ("off" to disable)
+      - HEALTH_PORT=${HEALTH_PORT:-8080} # GET /health endpoint port
+      - HEALTH_ENABLED=${HEALTH_ENABLED:-true}
       - COMMAND_COOLDOWN_SECONDS=${COMMAND_COOLDOWN_SECONDS:-2} # Per-user per-command cooldown
       - GUILD_SETTINGS_FILE=/app/data/guild-settings.json # Per-guild settings store (persisted in the volume)
     ports:
-      - "${HEALTH_PORT:-8080}:8080" # Publish the health endpoint for external monitoring
+      - "${HEALTH_PORT:-8080}:${HEALTH_PORT:-8080}" # Host and container use the same configured port
     volumes:
       - dbotkt-data:/app/data # Persists per-guild settings across restarts
     networks:

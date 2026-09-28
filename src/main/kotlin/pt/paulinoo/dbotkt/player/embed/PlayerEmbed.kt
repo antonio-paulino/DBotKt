@@ -60,12 +60,13 @@ object PlayerEmbed {
 
         embedBuilder.addField("Equalizer", player.equalizerPreset.displayName, true)
 
-        if (player.queue.isNotEmpty()) {
-            val totalQueueDuration = player.queue.sumOf { it.duration }
+        val queue = player.queueSnapshot()
+        if (queue.isNotEmpty()) {
+            val totalQueueDuration = queue.sumOf { it.duration }
             embedBuilder
                 .addField(
                     "Queue",
-                    "${player.queue.size} tracks",
+                    "${queue.size} tracks",
                     true,
                 )
                 .addField(
@@ -75,7 +76,7 @@ object PlayerEmbed {
                 )
                 .addField(
                     "Next Track",
-                    player.queue.first().info.title + " - " + player.queue.first().info.author,
+                    queue.first().info.title + " - " + queue.first().info.author,
                     false,
                 )
         }
@@ -129,7 +130,7 @@ object PlayerEmbed {
                 EmbedLevel.ERROR,
                 "No audio player found for this guild. Please join a voice channel and play something first.",
             ).build()
-        val queue = player.queue
+        val queue = player.queueSnapshot()
         val tracksPerPage = 10
         val totalPages = (queue.size + tracksPerPage - 1) / tracksPerPage
         val currentPage = page.coerceIn(1, totalPages.coerceAtLeast(1))

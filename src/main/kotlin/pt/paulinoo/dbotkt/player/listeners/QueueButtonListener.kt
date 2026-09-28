@@ -51,7 +51,7 @@ class QueueButtonListener(
             }
             return
         }
-        val queue = audioPlayer.queue
+        val queue = audioPlayer.queueSnapshot()
         val totalPages = (queue.size + 9) / 10
         if (newPage > totalPages) return
 
