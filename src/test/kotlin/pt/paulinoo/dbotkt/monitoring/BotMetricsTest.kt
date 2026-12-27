@@ -10,6 +10,9 @@ class BotMetricsTest {
         repeat(3) { metrics.commandExecuted() }
         repeat(2) { metrics.trackPlayed() }
         metrics.errorOccurred()
-        assertEquals(MetricsSnapshot(tracksPlayed = 2, commandsExecuted = 3, errors = 1), metrics.snapshot())
+        metrics.youtubePlayed(YoutubeBackend.NATIVE)
+
+        val expectedPlays = mapOf(YoutubeBackend.YTDLP to 0L, YoutubeBackend.YTDLP_RETRY to 0L, YoutubeBackend.NATIVE to 1L)
+        assertEquals(MetricsSnapshot(tracksPlayed = 2, commandsExecuted = 3, errors = 1, expectedPlays), metrics.snapshot())
     }
 }

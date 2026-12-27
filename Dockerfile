@@ -16,6 +16,9 @@ RUN --mount=type=cache,target=/root/.gradle,id=gradle-home-$TARGETARCH \
     --mount=type=cache,target=/src/.gradle,id=gradle-project-$TARGETARCH \
     chmod +x gradlew && ./gradlew --no-daemon -PtargetArch=$TARGETARCH clean shadowJar
 
+# yt-dlp needs a JavaScript runtime to solve YouTube's challenges.
+FROM denoland/deno:bin-2.9.10 AS deno
+
 # ---- Runtime stage: small JRE image with only what playback needs ----
 FROM eclipse-temurin:25-jre
 ARG YTDLP_VERSION=2026.12.12
@@ -36,6 +39,7 @@ RUN apt-get update && \
     apt-get clean && \
     rm -rf /var/lib/apt/lists/* /tmp/* /var/tmp/*
 
+COPY --from=deno /deno /usr/local/bin/deno
 COPY --from=build /src/DBotKt.jar .
 
 # The bot exposes GET /health on HEALTH_PORT (default 8080); it returns 503 when the

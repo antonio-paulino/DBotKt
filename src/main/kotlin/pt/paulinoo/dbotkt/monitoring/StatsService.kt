@@ -45,6 +45,9 @@ class StatsService(
             addField("Commands Run", totals.commandsExecuted.toString(), true)
             addField("Errors", totals.errors.toString(), true)
 
+            val youtube = totals.youtubePlays.entries.joinToString(" • ") { (backend, plays) -> "${backend.label}: $plays" }
+            addField("YouTube Audio", youtube, false)
+
             addField("Heap Memory", "$usedHeap / $maxHeap", true)
             addField("CPU", "proc $processLoad • sys $systemLoad", true)
             addField("Threads / Cores", "${system.threadCount} / ${system.availableProcessors}", true)

@@ -1,22 +1,22 @@
 package pt.paulinoo.dbotkt.audio
 
+/** How strongly Lavaplayer applies a band gain. */
+private const val GAIN_SCALE = 4
+
 /**
  * Equalizer presets backed by Lavaplayer's native 15-band PCM equalizer.
  *
- * Each preset holds one gain per band (15 total), in the band order used by
- * Lavaplayer: 25, 40, 63, 100, 160, 250, 400, 630, 1000, 1600, 2500, 4000,
- * 6300, 10000 and 16000 Hz. Valid gains range from -0.25 to +1.0; values are
- * kept moderate on purpose to boost/cut audibly without introducing clipping,
- * preserving the maximum output quality.
+ * Each preset describes its [shape] with one gain per band, in Lavaplayer's band order: 25, 40, 63,
+ * 100, 160, 250, 400, 630, 1000, 1600, 2500, 4000, 6300, 10000 and 16000 Hz. A band is multiplied
+ * by `1 + 4 * gain`, so 0.25 doubles it.
  *
- * [FLAT] is a no-op: the audio manager bypasses the filter entirely for it, so
- * the default playback path has zero added CPU cost.
+ * [FLAT] is a no-op: the filter is bypassed entirely, so default playback has no added CPU cost.
  */
 enum class EqualizerPreset(
     val displayName: String,
     val emoji: String,
     val description: String,
-    val gains: FloatArray,
+    private val shape: FloatArray,
 ) {
     FLAT(
         "Flat",
@@ -68,8 +68,19 @@ enum class EqualizerPreset(
     ),
     ;
 
+    /**
+     * What the equalizer is given: the [shape] lowered until its strongest band is left as it was.
+     * Music is mastered close to the maximum level, so raising any band would clip and distort it.
+     */
+    val gains: FloatArray =
+        shape.maxOf(::multiplier).let { strongest ->
+            FloatArray(shape.size) { band -> (multiplier(shape[band]) / strongest - 1) / GAIN_SCALE }
+        }
+
     /** Stable lowercase identifier used in component ids and text commands. */
     val id: String get() = name.lowercase()
+
+    private fun multiplier(gain: Float): Float = 1 + GAIN_SCALE * gain
 
     companion object {
         fun fromId(value: String): EqualizerPreset? {

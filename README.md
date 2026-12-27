@@ -32,7 +32,7 @@ at the maximum Discord allows (48 kHz Opus, high-quality resampling).
 - Gradle (wrapper included)
 - A Discord bot token
 - Spotify API credentials (Client ID & Secret)
-- *(optional)* `yt-dlp` binary — only if you want to use the yt-dlp backend
+- *(optional)* `yt-dlp` binary, 2025.11.12 or newer, and [Deno](https://deno.com) — only if you want to use the yt-dlp backend
 - *(optional)* a [yt-cipher](https://github.com/kikkia/yt-cipher/) instance — only if you want remote signature solving
 
 ## Configuration
@@ -149,7 +149,7 @@ docker compose up -d
 ```
 
 The provided compose file also starts a [yt-cipher](https://github.com/kikkia/yt-cipher/)
-(`ejs-api`) service. The bundled [Dockerfile](Dockerfile) already installs `yt-dlp`,
+(`ejs-api`) service. The bundled [Dockerfile](Dockerfile) already installs `yt-dlp`, Deno,
 `python3` and `ffmpeg`, so setting `YTDLP_PATH=/usr/local/bin/yt-dlp` enables the yt-dlp
 backend out of the box.
 

@@ -18,7 +18,7 @@ class StatsCommand(private val stats: StatsService) : Command {
             .copy(
                 details =
                     "Uptime, gateway ping, servers, members, voice connections, players, queue, " +
-                        "totals (tracks played, commands, errors), memory, CPU, threads, JVM and OS.",
+                        "totals (tracks played, commands, errors), YouTube audio sources, memory, CPU, threads, JVM and OS.",
             )
 
     override suspend fun execute(context: CommandContext) =

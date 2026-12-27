@@ -5,6 +5,7 @@ import com.sedmelluq.discord.lavaplayer.player.AudioPlayerManager
 import com.sedmelluq.discord.lavaplayer.tools.FriendlyException
 import com.sedmelluq.discord.lavaplayer.track.AudioPlaylist
 import com.sedmelluq.discord.lavaplayer.track.AudioTrack
+import dev.lavalink.youtube.track.YoutubeAudioTrack
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -15,6 +16,7 @@ import net.dv8tion.jda.api.entities.channel.middleman.AudioChannel
 import net.dv8tion.jda.api.entities.channel.middleman.MessageChannel
 import org.slf4j.LoggerFactory
 import pt.paulinoo.dbotkt.monitoring.BotMetrics
+import pt.paulinoo.dbotkt.monitoring.YoutubeBackend
 import pt.paulinoo.dbotkt.settings.GuildSettingsStore
 import java.util.concurrent.ConcurrentHashMap
 import kotlin.coroutines.resume
@@ -343,6 +345,12 @@ class MusicService(
         object : TrackScheduler.Callbacks {
             override fun trackStarted(player: GuildPlayer) {
                 metrics.trackPlayed()
+                player.currentTrack?.let { track ->
+                    // Tracks found by yt-dlp are counted once it is known what delivered their audio.
+                    if (track is YoutubeAudioTrack) metrics.youtubePlayed(YoutubeBackend.NATIVE)
+                    val info = track.info
+                    logger.info("Playing '{}' by {} in {} ({})", info.title, info.author, player.guild.name, info.uri)
+                }
                 player.cancelLeave()
                 notifyChanged(player)
             }

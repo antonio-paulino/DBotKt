@@ -68,7 +68,7 @@ class BotApplication(private val config: BotConfig) : AutoCloseable {
     private val panels = PlayerPanelManager()
     private val music =
         MusicService(
-            playerManager = AudioPlayerManagers.create(config.spotify, config.youtube),
+            playerManager = AudioPlayerManagers.create(config.spotify, config.youtube, metrics),
             settings = settings,
             metrics = metrics,
             listeners = listOf(panels, PlaybackNotices()),
