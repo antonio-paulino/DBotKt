@@ -31,7 +31,8 @@ object QueueView {
             val position = current * TRACKS_PER_PAGE + index + 1
             embed.addField(
                 "$position. ${track.info.title}".truncate(MessageEmbed.TITLE_MAX_LENGTH),
-                "by ${track.info.author} [${track.clock}]".truncate(MessageEmbed.VALUE_MAX_LENGTH),
+                // Not the field's own limit: ten of those would exceed what a whole embed may hold.
+                "by ${track.info.author} [${track.clock}]".truncate(MessageEmbed.TITLE_MAX_LENGTH),
                 false,
             )
         }

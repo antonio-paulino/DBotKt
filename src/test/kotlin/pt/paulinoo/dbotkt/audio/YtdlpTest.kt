@@ -2,7 +2,9 @@ package pt.paulinoo.dbotkt.audio
 
 import com.sedmelluq.discord.lavaplayer.tools.JsonBrowser
 import com.sedmelluq.discord.lavaplayer.tools.Units
+import com.sedmelluq.discord.lavaplayer.track.AudioPlaylist
 import com.sedmelluq.discord.lavaplayer.track.AudioReference
+import com.sedmelluq.discord.lavaplayer.track.BasicAudioPlaylist
 import pt.paulinoo.dbotkt.monitoring.BotMetrics
 import pt.paulinoo.dbotkt.testing.FakePlayerManager
 import java.io.IOException
@@ -85,5 +87,37 @@ class YtdlpTest {
 
         assertIs<YtdlpTrack>(track)
         assertIs<YtdlpTrack>(track.makeClone())
+    }
+
+    @Test
+    fun recognisesLiveStreamsInSearchResults() {
+        val live = source.parseVideo(JsonBrowser.parse("""{"id":"abc","title":"Radio","uploader":"A","live_status":"is_live"}"""))
+        val video = source.parseVideo(JsonBrowser.parse("""{"id":"abc","title":"Song","uploader":"A","live_status":null}"""))
+
+        assertTrue(live.info.isStream)
+        assertFalse(video.info.isStream)
+    }
+
+    @Test
+    fun startsAPlaylistWithTheLinkedVideo() {
+        val tracks =
+            listOf("aaaaaaaaaaa", "bbbbbbbbbbb").map {
+                source.parseVideo(JsonBrowser.parse("""{"id":"$it","title":"$it","uploader":"A"}"""))
+            }
+        val playlist = BasicAudioPlaylist("List", tracks, null, false)
+
+        fun selected(link: String) = (source.selectLinkedVideo(playlist, link) as AudioPlaylist).selectedTrack?.identifier
+
+        assertEquals("bbbbbbbbbbb", selected("https://www.youtube.com/watch?v=bbbbbbbbbbb&list=PL1"))
+        assertEquals("bbbbbbbbbbb", selected("https://youtu.be/bbbbbbbbbbb?list=PL1"))
+        assertNull(selected("https://www.youtube.com/playlist?list=PL1"))
+        assertNull(selected("https://www.youtube.com/watch?v=ccccccccccc&list=PL1"))
+    }
+
+    @Test
+    fun ignoresNoticesBeforeTheAnswer() {
+        val stream = YtdlpClient.parse("Deprecated Feature: old Python\n{\"url\":\"https://example.com/audio\",\"ext\":\"webm\"}\n")
+
+        assertEquals("https://example.com/audio", stream.url.toString())
     }
 }

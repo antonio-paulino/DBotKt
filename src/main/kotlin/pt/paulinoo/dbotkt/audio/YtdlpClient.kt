@@ -2,7 +2,6 @@ package pt.paulinoo.dbotkt.audio
 
 import com.sedmelluq.discord.lavaplayer.tools.JsonBrowser
 import com.sedmelluq.discord.lavaplayer.tools.Units
-import org.slf4j.LoggerFactory
 import pt.paulinoo.dbotkt.monitoring.YoutubeBackend
 import java.io.IOException
 import java.net.URI
@@ -65,22 +64,35 @@ internal class YtdlpClient(private val path: String) {
         FULL(emptyList(), timeoutSeconds = 20, YoutubeBackend.YTDLP_RETRY),
     }
 
+    /** Finds the audio of a video, or the playlist of its audio segments when it [isLive]. */
     fun findStream(
         videoUrl: String,
         mode: Mode,
-    ): YtdlpStream = parse(run(PLAYBACK_ARGUMENTS + mode.arguments + videoUrl, mode.timeoutSeconds))
+        isLive: Boolean = false,
+    ): YtdlpStream {
+        val format = if (isLive) LIVE_FORMAT else FILE_FORMAT
+        return parse(run(PLAYBACK_ARGUMENTS + listOf("-f", format) + mode.arguments + videoUrl, mode.timeoutSeconds))
+    }
 
-    /** Logs the installed versions and anything about them that is likely to break playback. */
-    fun checkSetup() {
-        try {
-            // Without a link yt-dlp describes itself and then exits with an error.
-            val output = run(listOf("-v"), timeoutSeconds = 20, mayFail = true)
-            val setup = YtdlpSetup.parse(output) ?: throw IOException("unexpected answer: ${output.trim().takeLast(MAX_ERROR_LENGTH)}")
-            logger.info("yt-dlp {}, JavaScript runtime: {}", setup.version, setup.jsRuntime ?: "none")
-            setup.problems(LocalDate.now()).forEach(logger::warn)
-        } catch (e: IOException) {
-            logger.warn("Could not run yt-dlp at {}, so the native source will be used: {}", path, e.message)
-        }
+    /** Describes a video, playlist or search, listing at most [limit] entries when one is given. */
+    fun lookUp(
+        identifier: String,
+        limit: Int?,
+    ): JsonBrowser {
+        val items = if (limit == null) emptyList() else listOf("--playlist-items", "1:$limit")
+        return readJson(run(LOOKUP_ARGUMENTS + items + identifier, LOOKUP_TIMEOUT_SECONDS))
+    }
+
+    /** Asks the program about itself, which fails when it cannot run at all. */
+    fun setup(): YtdlpSetup {
+        // Without a link yt-dlp describes itself and then exits with an error.
+        val output = run(listOf("-v"), timeoutSeconds = 20, mayFail = true)
+        return YtdlpSetup.parse(output) ?: throw IOException("unexpected answer: ${output.trim().takeLast(MAX_ERROR_LENGTH)}")
+    }
+
+    /** Has yt-dlp replace its own file with the latest stable release, which it verifies itself. */
+    fun updateItself() {
+        run(listOf("-U"), timeoutSeconds = 120)
     }
 
     private fun run(
@@ -90,7 +102,11 @@ internal class YtdlpClient(private val path: String) {
     ): String {
         val process = ProcessBuilder(listOf(path) + arguments).redirectErrorStream(true).start()
         // Reading the output below only ends with the process, so a hung one has to be killed from outside.
-        CompletableFuture.delayedExecutor(timeoutSeconds, TimeUnit.SECONDS).execute { process.destroyForcibly() }
+        CompletableFuture.delayedExecutor(timeoutSeconds, TimeUnit.SECONDS).execute {
+            // Its JavaScript runtime is a process of its own, which would otherwise live on.
+            process.descendants().forEach { it.destroyForcibly() }
+            process.destroyForcibly()
+        }
         val output = process.inputStream.bufferedReader().use { it.readText() }
         val exitCode = process.waitFor()
         if (exitCode != 0 && !mayFail) throw IOException("yt-dlp failed with code $exitCode: ${output.trim().takeLast(MAX_ERROR_LENGTH)}")
@@ -98,15 +114,32 @@ internal class YtdlpClient(private val path: String) {
     }
 
     companion object {
-        private val logger = LoggerFactory.getLogger(YtdlpClient::class.java)
         private const val MAX_ERROR_LENGTH = 300
 
-        // Only plain HTTPS files: the player cannot read segmented streams.
-        private val PLAYBACK_ARGUMENTS =
-            listOf("-q", "--no-warnings", "--no-playlist", "--socket-timeout", "10", "-f", "bestaudio[protocol=https]", "-J")
+        /** Long enough for a playlist of a thousand videos, and leaves time to ask the native source. */
+        private const val LOOKUP_TIMEOUT_SECONDS = 60L
+
+        // Only plain HTTPS files: the player cannot read other segmented streams.
+        private const val FILE_FORMAT = "bestaudio[protocol=https]"
+        private const val LIVE_FORMAT = "bestaudio[protocol=m3u8_native]"
+        private val PLAYBACK_ARGUMENTS = listOf("-q", "--no-warnings", "--no-playlist", "--socket-timeout", "10", "-J")
+
+        // Titles and lengths need neither the JavaScript challenges nor a playable format.
+        private val LOOKUP_ARGUMENTS =
+            listOf(
+                "-q",
+                "--no-warnings",
+                "--flat-playlist",
+                "--skip-download",
+                "--ignore-no-formats-error",
+                "--no-js-runtimes",
+                "--socket-timeout",
+                "10",
+                "-J",
+            )
 
         fun parse(output: String): YtdlpStream {
-            val json = JsonBrowser.parse(output)
+            val json = readJson(output)
             val url = json.get("url").text() ?: throw IOException("yt-dlp returned no audio link")
             return YtdlpStream(
                 url = URI(url),
@@ -114,6 +147,12 @@ internal class YtdlpClient(private val path: String) {
                 contentLength = json.get("filesize").asLong(Units.CONTENT_LENGTH_UNKNOWN),
                 availableAt = json.get("available_at").asLong(0).takeIf { it > 0 }?.let(Instant::ofEpochSecond),
             )
+        }
+
+        /** The answer is one line, which notices such as deprecations may precede. */
+        private fun readJson(output: String): JsonBrowser {
+            val answer = output.lineSequence().lastOrNull { it.startsWith("{") }
+            return JsonBrowser.parse(answer ?: throw IOException("yt-dlp gave no answer: ${output.trim().takeLast(MAX_ERROR_LENGTH)}"))
         }
     }
 }

@@ -22,6 +22,8 @@ FROM denoland/deno:bin-2.9.10 AS deno
 # ---- Runtime stage: small JRE image with only what playback needs ----
 FROM eclipse-temurin:25-jre
 ARG YTDLP_VERSION=2026.12.12
+# Used when YTDLP_PATH is set: YouTube changes faster than this image is rebuilt.
+ENV YTDLP_AUTO_UPDATE=true
 WORKDIR /app
 
 # ffmpeg + python3 are required by yt-dlp; curl only to fetch the yt-dlp binary.

@@ -1,6 +1,5 @@
 package pt.paulinoo.dbotkt.audio
 
-import com.github.topi314.lavasrc.mirror.DefaultMirroringAudioTrackResolver
 import com.github.topi314.lavasrc.spotify.SpotifySourceManager
 import com.sedmelluq.discord.lavaplayer.format.StandardAudioDataFormats
 import com.sedmelluq.discord.lavaplayer.player.AudioConfiguration
@@ -19,7 +18,6 @@ import org.slf4j.LoggerFactory
 import pt.paulinoo.dbotkt.config.SpotifyConfig
 import pt.paulinoo.dbotkt.config.YoutubeConfig
 import pt.paulinoo.dbotkt.monitoring.BotMetrics
-import java.util.concurrent.CompletableFuture
 
 /** Builds the Lavaplayer manager: which sources it can load from and the output quality. */
 object AudioPlayerManagers {
@@ -34,6 +32,7 @@ object AudioPlayerManagers {
         spotify: SpotifyConfig,
         youtube: YoutubeConfig,
         metrics: BotMetrics,
+        preparer: TrackPreparer,
     ): AudioPlayerManager =
         DefaultAudioPlayerManager().apply {
             configuration.resamplingQuality = AudioConfiguration.ResamplingQuality.HIGH
@@ -41,27 +40,28 @@ object AudioPlayerManagers {
             configuration.outputFormat = StandardAudioDataFormats.DISCORD_OPUS
             setTrackStuckThreshold(STUCK_THRESHOLD_MS)
 
-            registerSourceManager(spotifySource(spotify))
+            registerSourceManager(spotifySource(spotify, preparer))
             // yt-dlp and the native source both handle YouTube links and "ytsearch:"; the first one
             // registered is asked first.
             val native = youtubeSource(youtube)
             youtube.ytdlpPath?.let { path ->
                 registerSourceManager(YtdlpSource(path, metrics) { native.loadItem(this, it) })
-                // In the background: it takes a few seconds and the bot can start without the answer.
-                CompletableFuture.runAsync { YtdlpClient(path).checkSetup() }
+                YtdlpMaintenance(path, youtube.ytdlpAutoUpdate).start()
                 logger.info("yt-dlp source enabled ({}); the native YouTube source stays as fallback", path)
             }
             registerSourceManager(native)
         }
 
-    private fun DefaultAudioPlayerManager.spotifySource(config: SpotifyConfig) =
-        SpotifySourceManager(
-            config.clientId,
-            config.clientSecret,
-            config.market,
-            this,
-            DefaultMirroringAudioTrackResolver(null),
-        )
+    private fun DefaultAudioPlayerManager.spotifySource(
+        config: SpotifyConfig,
+        preparer: TrackPreparer,
+    ) = SpotifySourceManager(
+        config.clientId,
+        config.clientSecret,
+        config.market,
+        this,
+        preparer,
+    )
 
     private fun youtubeSource(config: YoutubeConfig): YoutubeAudioSourceManager {
         val options = YoutubeSourceOptions()

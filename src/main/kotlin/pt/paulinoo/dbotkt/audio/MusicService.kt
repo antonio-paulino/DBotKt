@@ -32,6 +32,8 @@ class MusicService(
     private val listeners: List<PlayerListener>,
     private val scope: CoroutineScope,
     private val idleTimeout: Duration = 5.minutes,
+    /** Gets a track ready to start without a pause. */
+    private val prepare: (AudioTrack) -> Unit = {},
 ) : AutoCloseable {
     private val logger = LoggerFactory.getLogger(MusicService::class.java)
     private val players = ConcurrentHashMap<Long, GuildPlayer>()
@@ -210,7 +212,7 @@ class MusicService(
         guild: Guild,
         channel: MessageChannel,
     ): GuildPlayer {
-        val player = GuildPlayer(guild, channel, playerManager.createPlayer())
+        val player = GuildPlayer(guild, channel, playerManager.createPlayer(), prepare)
         val saved = settings.get(guild.idLong)
         saved.volume?.let { player.volume = it }
         player.applyEqualizer(saved.equalizer)

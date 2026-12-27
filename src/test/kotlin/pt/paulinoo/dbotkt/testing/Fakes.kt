@@ -14,6 +14,7 @@ import com.sedmelluq.discord.lavaplayer.track.AudioReference
 import com.sedmelluq.discord.lavaplayer.track.AudioTrack
 import com.sedmelluq.discord.lavaplayer.track.AudioTrackEndReason
 import com.sedmelluq.discord.lavaplayer.track.AudioTrackInfo
+import com.sedmelluq.discord.lavaplayer.track.TrackMarker
 import net.dv8tion.jda.api.entities.Guild
 import net.dv8tion.jda.api.entities.channel.middleman.MessageChannel
 import net.dv8tion.jda.api.managers.AudioManager
@@ -51,6 +52,13 @@ class FakeTrack(
     }
 
     override fun isSeekable() = !stream
+
+    var marker: TrackMarker? = null
+        private set
+
+    override fun setMarker(marker: TrackMarker?) {
+        this.marker = marker
+    }
 
     override fun getUserData(): Any? = data
 

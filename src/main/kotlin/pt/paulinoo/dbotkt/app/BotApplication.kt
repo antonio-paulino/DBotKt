@@ -18,6 +18,7 @@ import org.slf4j.LoggerFactory
 import pt.paulinoo.dbotkt.access.AccessPolicy
 import pt.paulinoo.dbotkt.audio.AudioPlayerManagers
 import pt.paulinoo.dbotkt.audio.MusicService
+import pt.paulinoo.dbotkt.audio.TrackPreparer
 import pt.paulinoo.dbotkt.command.Command
 import pt.paulinoo.dbotkt.command.CommandDispatcher
 import pt.paulinoo.dbotkt.command.CommandRegistry
@@ -66,13 +67,15 @@ class BotApplication(private val config: BotConfig) : AutoCloseable {
     private val access = AccessPolicy(config.adminIds)
     private val lyrics = LrcLibClient()
     private val panels = PlayerPanelManager()
+    private val preparer = TrackPreparer()
     private val music =
         MusicService(
-            playerManager = AudioPlayerManagers.create(config.spotify, config.youtube, metrics),
+            playerManager = AudioPlayerManagers.create(config.spotify, config.youtube, metrics, preparer),
             settings = settings,
             metrics = metrics,
             listeners = listOf(panels, PlaybackNotices()),
             scope = scope,
+            prepare = preparer::prepare,
         )
 
     private val commands: List<Command> =

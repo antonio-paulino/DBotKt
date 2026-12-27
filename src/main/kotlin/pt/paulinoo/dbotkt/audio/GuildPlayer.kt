@@ -3,6 +3,8 @@ package pt.paulinoo.dbotkt.audio
 import com.sedmelluq.discord.lavaplayer.filter.equalizer.EqualizerFactory
 import com.sedmelluq.discord.lavaplayer.player.AudioPlayer
 import com.sedmelluq.discord.lavaplayer.track.AudioTrack
+import com.sedmelluq.discord.lavaplayer.track.TrackMarker
+import com.sedmelluq.discord.lavaplayer.track.TrackMarkerHandler.MarkerState
 import kotlinx.coroutines.Job
 import net.dv8tion.jda.api.entities.Guild
 import net.dv8tion.jda.api.entities.channel.middleman.MessageChannel
@@ -23,6 +25,7 @@ class GuildPlayer(
     /** Where the bot talks about this player: the channel playback was last requested from. */
     @Volatile var channel: MessageChannel,
     internal val audioPlayer: AudioPlayer,
+    private val prepare: (AudioTrack) -> Unit = {},
 ) {
     private val queue = ArrayDeque<AudioTrack>()
     private val queueLock = Any()
@@ -64,7 +67,22 @@ class GuildPlayer(
     /** Appends [tracks] and starts playing if the player was idle. Returns whether it started. */
     fun enqueue(tracks: List<AudioTrack>): Boolean {
         synchronized(queueLock) { queue.addAll(tracks) }
-        return startNextIfIdle().also { started -> if (started) endPause() }
+        val started = startNextIfIdle()
+        when {
+            started -> endPause()
+            currentTrack?.isEnding() == true -> prepareNext()
+        }
+        return started
+    }
+
+    /** Gets the next track ready while [track] plays its last seconds. */
+    internal fun prepareNextBeforeEndOf(track: AudioTrack) {
+        if (track.info.isStream) return
+        val marker =
+            TrackMarker(maxOf(0, track.duration - PREPARATION_TIME_MS)) { state ->
+                if (state in MARKER_PASSED) prepareNext()
+            }
+        track.setMarker(marker)
     }
 
     /** Moves on to the next track. Returns false when there was none, which stops playback. */
@@ -160,6 +178,14 @@ class GuildPlayer(
         idleJob = null
     }
 
+    private fun prepareNext() {
+        // The same track comes again, and its copy already knows where the audio is.
+        if (loopMode == LoopMode.SINGLE) return
+        synchronized(queueLock) { queue.firstOrNull() }?.let(prepare)
+    }
+
+    private fun AudioTrack.isEnding() = !info.isStream && duration - position <= PREPARATION_TIME_MS
+
     /** Lavaplayer stays paused across tracks, which would leave a newly chosen track silent. */
     private fun endPause() {
         audioPlayer.isPaused = false
@@ -188,5 +214,11 @@ class GuildPlayer(
         val copy = makeClone()
         copy.userData = userData
         return copy
+    }
+
+    private companion object {
+        /** Enough for yt-dlp to use up both its attempts. */
+        const val PREPARATION_TIME_MS = 30_000L
+        val MARKER_PASSED = setOf(MarkerState.REACHED, MarkerState.BYPASSED, MarkerState.LATE)
     }
 }

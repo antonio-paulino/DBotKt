@@ -49,6 +49,7 @@ Environment variables:
 | `SPOTIFY_MARKET` | ➖ | `US` | ISO country code used for Spotify lookups |
 | `TZ` | ➖ | system / `UTC` | Time zone for log timestamps (e.g. `Europe/Lisbon`) |
 | `YTDLP_PATH` | ➖ | — | Path to the `yt-dlp` binary. If set, yt-dlp becomes the primary YouTube backend |
+| `YTDLP_AUTO_UPDATE` | ➖ | `false` (`true` in the Docker image) | Update yt-dlp to its latest stable release at startup and once a day. Needs the full path in `YTDLP_PATH` |
 | `YT_REFRESH_TOKEN` | ➖ | — | YouTube OAuth2 refresh token (enables OAuth on the native source) |
 | `YT_CIPHER` | ➖ | — | URL of a yt-cipher instance for remote signature solving |
 | `YT_CIPHER_PASSWORD` | ➖ | — | Password/token for the yt-cipher instance |

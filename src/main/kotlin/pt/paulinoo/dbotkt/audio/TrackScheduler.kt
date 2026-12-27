@@ -35,7 +35,10 @@ class TrackScheduler(
     override fun onTrackStart(
         player: AudioPlayer,
         track: AudioTrack,
-    ) = callbacks.trackStarted(this.player)
+    ) {
+        this.player.prepareNextBeforeEndOf(track)
+        callbacks.trackStarted(this.player)
+    }
 
     override fun onPlayerPause(player: AudioPlayer) = callbacks.pauseChanged(this.player)
 

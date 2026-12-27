@@ -2,6 +2,7 @@ package pt.paulinoo.dbotkt.audio
 
 import com.sedmelluq.discord.lavaplayer.track.AudioTrack
 import com.sedmelluq.discord.lavaplayer.track.AudioTrackEndReason
+import com.sedmelluq.discord.lavaplayer.track.TrackMarkerHandler.MarkerState
 import pt.paulinoo.dbotkt.testing.FakeAudioPlayer
 import pt.paulinoo.dbotkt.testing.FakeGuild
 import pt.paulinoo.dbotkt.testing.FakeTrack
@@ -19,7 +20,8 @@ import kotlin.test.assertTrue
 
 class GuildPlayerTest {
     private val audio = FakeAudioPlayer()
-    private val player = GuildPlayer(FakeGuild().guild, silentChannel(), audio)
+    private val prepared = mutableListOf<AudioTrack>()
+    private val player = GuildPlayer(FakeGuild().guild, silentChannel(), audio) { prepared += it }
     private val events = mutableListOf<String>()
 
     init {
@@ -74,6 +76,40 @@ class GuildPlayerTest {
         assertSame(b, player.currentTrack)
         audio.end(AudioTrackEndReason.FINISHED)
         assertEquals(listOf("finished"), events)
+    }
+
+    @Test
+    fun nextTrackIsPreparedShortlyBeforeTheEnd() {
+        player.enqueue(listOf(a, b, c))
+        val marker = checkNotNull(a.marker)
+        assertEquals(150_000, marker.timecode)
+        assertTrue(prepared.isEmpty())
+
+        marker.handler.handle(MarkerState.REACHED)
+        assertEquals(listOf<AudioTrack>(b), prepared)
+    }
+
+    @Test
+    fun skippedTrackPreparesNothing() {
+        player.enqueue(listOf(a, b, c))
+        checkNotNull(a.marker).handler.handle(MarkerState.STOPPED)
+        assertTrue(prepared.isEmpty())
+    }
+
+    @Test
+    fun trackQueuedDuringTheLastSecondsIsPreparedAtOnce() {
+        player.enqueue(listOf(a))
+        a.position = 170_000
+        player.enqueue(listOf(b))
+        assertEquals(listOf<AudioTrack>(b), prepared)
+    }
+
+    @Test
+    fun repeatingOneTrackDoesNotPrepareTheQueue() {
+        player.enqueue(listOf(a, b))
+        player.loopMode = LoopMode.SINGLE
+        checkNotNull(a.marker).handler.handle(MarkerState.REACHED)
+        assertTrue(prepared.isEmpty())
     }
 
     @Test

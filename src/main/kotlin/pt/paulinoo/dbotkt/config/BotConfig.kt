@@ -12,7 +12,7 @@ class SpotifyConfig(val clientId: String, val clientSecret: String, val market: 
 
 class CipherConfig(val url: String, val password: String)
 
-class YoutubeConfig(val refreshToken: String?, val cipher: CipherConfig?, val ytdlpPath: String?)
+class YoutubeConfig(val refreshToken: String?, val cipher: CipherConfig?, val ytdlpPath: String?, val ytdlpAutoUpdate: Boolean)
 
 /** Every setting the bot reads from its environment, validated once at startup. */
 class BotConfig(
@@ -62,6 +62,7 @@ class BotConfig(
                                     null
                                 },
                             ytdlpPath = optional("YTDLP_PATH"),
+                            ytdlpAutoUpdate = optional("YTDLP_AUTO_UPDATE").equals("true", ignoreCase = true),
                         ),
                     prefixes = parsePrefixes(optional("PREFIXES")),
                     adminIds = parseAdminIds(optional("ADMIN_IDS")),
