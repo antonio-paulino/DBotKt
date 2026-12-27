@@ -1,0 +1,32 @@
+[versions]
+kotlin = "2.3.10"
+ktlint = "12.3.0"
+shadow = "9.6.1"
+coroutines = "1.11.0"
+jda = "6.8.0"
+# Not 0.1.9: it calls its native library with the wrong signatures, so encrypted voice never connects.
+# Fixed by https://github.com/MinnDevelopment/jdave/pull/39, not released yet.
+jdave = "0.1.8"
+udpqueue = "0.2.12"
+lavaplayer = "2.2.7"
+lavasrc = "4.8.3"
+lavalyrics = "1.1.0"
+# Snapshot of a specific commit; the latest release at the time was 1.18.2.
+youtube-source = "2be8e542d3f6f178e048dca565892684c2e40177-SNAPSHOT"
+slf4j = "2.0.17"
+
+[libraries]
+coroutines = { module = "org.jetbrains.kotlinx:kotlinx-coroutines-core", version.ref = "coroutines" }
+jda = { module = "net.dv8tion:JDA", version.ref = "jda" }
+jdave-api = { module = "club.minnced:jdave-api", version.ref = "jdave" }
+lavaplayer = { module = "dev.arbjerg:lavaplayer", version.ref = "lavaplayer" }
+lavasrc = { module = "com.github.topi314.lavasrc:lavasrc", version.ref = "lavasrc" }
+lavasrc-protocol = { module = "com.github.topi314.lavasrc:lavasrc-protocol", version.ref = "lavasrc" }
+lavalyrics = { module = "com.github.topi314.lavalyrics:lavalyrics", version.ref = "lavalyrics" }
+youtube-source = { module = "dev.lavalink.youtube:v2", version.ref = "youtube-source" }
+slf4j-simple = { module = "org.slf4j:slf4j-simple", version.ref = "slf4j" }
+
+[plugins]
+kotlin-jvm = { id = "org.jetbrains.kotlin.jvm", version.ref = "kotlin" }
+ktlint = { id = "org.jlleitschuh.gradle.ktlint", version.ref = "ktlint" }
+shadow = { id = "com.gradleup.shadow", version.ref = "shadow" }

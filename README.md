@@ -8,19 +8,22 @@ at the maximum Discord allows (48 kHz Opus, high-quality resampling).
 
 - Discord bot built with **JDA** (with native voice sending via **udpqueue**/**jdave**, incl. DAVE E2E voice)
 - Audio playback using **Lavaplayer**, robust YouTube support via **youtube-source**
-- **Spotify** playlist/track support via **LavaSrc** (mirrored for playback)
+- **Spotify** tracks, albums, artists and playlists via **LavaSrc** (mirrored for playback)
+- Every command works both with a **prefix** and as a **slash command**
 - **Optional `yt-dlp` backend** — when enabled it becomes the primary YouTube source, with the native source as fallback
 - **Interactive player message** with buttons (pause, skip, stop, queue, volume, shuffle, loop, clear, lyrics)
 - **Equalizer** with presets (Flat, Bass Boost, Treble Boost, Pop, Rock, Jazz, Classical, Loudness) via a select menu or `!eq`, using Lavaplayer's native 15-band PCM equalizer (Flat = zero added CPU)
 - **Lyrics** via [LRCLIB](https://lrclib.net) with a **pick-from-results** menu — choose the exact version (synced or plain)
-- Loop modes (single / queue), shuffle, reverse, swap, remove, skip-to, paginated queue
+- Loop modes (track / queue), seek, shuffle, reverse, swap, remove, skip-to, paginated queue
 - Playback controls are restricted to users in the bot's voice channel; members with
   **Manage Server** can control an existing player from another channel
 - **Persisted per-server settings** (prefix, volume, equalizer) restored on restart
 - Per-user command **cooldown** to throttle spam
 - **Health endpoint** (`GET /health`) + Docker `HEALTHCHECK`, and cumulative metrics (tracks played, commands, errors)
-- Admin health panels (`!stats`, `/stats`, `/ping`)
-- Auto-leave immediately when the voice channel is empty, or after 5 minutes of idle queue
+- Admin health panels (`stats`, `ping`, `servers`)
+- Auto-leave immediately when the voice channel is empty, after 5 minutes of idle queue,
+  or when the bot is disconnected by someone
+- Tracks that fail or stop sending audio are reported and skipped, even in loop mode
 - Graceful shutdown
 
 ## Requirements
@@ -41,8 +44,8 @@ Environment variables:
 | `DISCORD_TOKEN` | ✅ | — | Discord bot token |
 | `SPOTIFY_CLIENT_ID` | ✅ | — | Spotify client ID |
 | `SPOTIFY_CLIENT_SECRET` | ✅ | — | Spotify client secret |
-| `PREFIXES` | ✅ | — | Command prefixes, space-separated (e.g. `! .`) |
-| `ADMIN_IDS` | ✅ | — | Comma-separated Discord user IDs allowed to use admin commands (`stats`, `servers`) |
+| `PREFIXES` | ➖ | `!` | Command prefixes, space-separated (e.g. `! .`) |
+| `ADMIN_IDS` | ➖ | — | Comma-separated Discord user IDs allowed to use admin commands (`stats`, `ping`, `servers`) |
 | `SPOTIFY_MARKET` | ➖ | `US` | ISO country code used for Spotify lookups |
 | `TZ` | ➖ | system / `UTC` | Time zone for log timestamps (e.g. `Europe/Lisbon`) |
 | `YTDLP_PATH` | ➖ | — | Path to the `yt-dlp` binary. If set, yt-dlp becomes the primary YouTube backend |
@@ -54,7 +57,8 @@ Environment variables:
 | `COMMAND_COOLDOWN_SECONDS` | ➖ | `2` | Per-user, per-command cooldown to throttle spam (`0` disables) |
 | `GUILD_SETTINGS_FILE` | ➖ | `data/guild-settings.json` | Where per-guild settings are persisted |
 
-Required variables must be present or the bot will not start.
+Required variables must be present and not empty, or the bot will not start. It lists every
+problem it finds at once.
 
 > **Note:** The bot will not work properly if you do not provide a Spotify client ID and
 > secret, as they are required for Spotify track/playlist lookups. The use of yt-cipher
@@ -62,29 +66,31 @@ Required variables must be present or the bot will not start.
 
 ## Commands
 
-Default prefix `!` (configurable via `PREFIXES`):
+Every command works with a prefix (`!` by default, configurable through `PREFIXES`) and as a
+slash command, for example `!play` and `/play`. `<required>` `[optional]`
 
 | Command | Description |
 | --- | --- |
-| `!play <query \| YouTube/Spotify URL>` | Play a track or playlist (searches YouTube for plain text) |
-| `!pause` / `!resume` | Pause / resume playback |
-| `!skip` | Skip the current track |
-| `!skipto <n>` | Skip to track number `n` in the queue |
-| `!stop` | Stop, clear the queue and leave the channel |
-| `!queue` | Show the paginated queue |
-| `!clearqueue` | Clear the queue |
-| `!volume <0-200>` | Set the playback volume |
-| `!shuffle` / `!reverse` | Shuffle / reverse the queue |
-| `!swap <a> <b>` | Swap two queued tracks |
-| `!remove <n>` | Remove track `n` from the queue |
-| `!eq <preset>` | Apply an equalizer preset (e.g. `bass_boost`, `rock`, `flat`) — persisted per server |
-| `!lyrics` | Show lyrics for the current track, with a menu to pick the version |
-| `!settings` | Show this server's settings |
-| `!prefix <p\|clear>` | Set or clear a server-specific command prefix (Manage Server) |
-| `!stats` | Admin-only health & stats panel (uptime, ping, servers/members, players, totals, memory, CPU, JVM/OS) |
-| `!servers` | Admin-only list of connected servers (requires `ADMIN_IDS`) |
-| `/help` | Slash command listing the available commands |
-| `/stats`, `/ping` | Admin-only ephemeral health & latency (requires `ADMIN_IDS`) |
+| `play <query>` | Play a YouTube/Spotify link (track, album, artist or playlist), or search YouTube |
+| `pause` / `resume` | Pause / resume playback |
+| `skip` | Skip the current track; skipping the last one ends playback |
+| `skipto <position>` | Skip to a position in the queue |
+| `seek <time>` | Jump to a time in the current track, such as `1:30` or `90` |
+| `loop [off\|track\|queue]` | Set the loop mode, or switch to the next one |
+| `stop` | Stop, clear the queue and leave the channel |
+| `nowplaying` (`np`) | Show the current track and bring the player controls back into view |
+| `queue [page]` | Show the paginated queue |
+| `clearqueue` | Clear the queue |
+| `shuffle` / `reverse` | Shuffle / reverse the queue |
+| `swap <first> <second>` | Swap two queued tracks |
+| `remove <position>` | Remove a track from the queue |
+| `volume <0-200>` | Set the volume, remembered per server |
+| `eq <preset>` (`equalizer`) | Apply an equalizer preset (e.g. `bass_boost`, `rock`, `flat`), remembered per server |
+| `lyrics` | Show lyrics for the current track, with a menu to pick the version |
+| `settings` | Show this server's settings (Manage Server or bot admin) |
+| `prefix [new prefix\|clear]` | Show, set or clear this server's prefix (Manage Server or bot admin) |
+| `help` | Paginated help. Bot admins also see the admin page when using `/help` |
+| `stats`, `ping`, `servers` | Bot admins only: health and statistics, latency, connected servers |
 
 The persistent player message also exposes buttons and an equalizer/lyrics selector.
 
@@ -159,7 +165,6 @@ docker run -d \
   -e SPOTIFY_MARKET=US \
   -e PREFIXES="! ." \
   -e ADMIN_IDS=${ADMIN_IDS} \
-  -e EMPTY_CHANNEL_TIMEOUT_SECONDS=60 \
   -e YTDLP_PATH=/usr/local/bin/yt-dlp \
   -e YT_REFRESH_TOKEN=${YT_REFRESH_TOKEN} \
   -e YT_CIPHER=${YT_CIPHER} \
@@ -193,8 +198,26 @@ is unavailable, so the build stays green offline.
 
 ## Development
 
-- Main code is in `src/main/kotlin/`, tests in `src/test/kotlin/`.
-- Gradle manages dependencies; update them in [build.gradle.kts](build.gradle.kts).
+Main code is in `src/main/kotlin/pt/paulinoo/dbotkt/`, tests in `src/test/kotlin/`:
+
+| Package | Responsibility |
+| --- | --- |
+| `app` | Creates and connects every part of the bot; receives Discord events |
+| `config` | Reads and validates the environment variables, in one place |
+| `settings` | Per-server settings and prefixes |
+| `access` | Who may use what |
+| `command` | Command framework, and one package per group of commands |
+| `interaction` | Buttons and menus |
+| `audio` | Players, queues and sources. Knows nothing about how things are shown |
+| `lyrics` | LRCLIB client and lyrics view |
+| `ui` | Embeds, the player message and formatting |
+| `monitoring` | Metrics, statistics and the health endpoint |
+
+To add a command, implement `Command` and add it to its group (or to `BotApplication`). Its
+`CommandSpec` is enough to register the slash command, parse prefix arguments, check access and
+document it in `help`.
+
+- Dependency versions are in [gradle/libs.versions.toml](gradle/libs.versions.toml).
 - Code style is enforced with ktlint: `./gradlew ktlintCheck` (auto-fix with `ktlintFormat`).
 
 ## Troubleshooting

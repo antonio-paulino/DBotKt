@@ -1,7 +1,7 @@
 plugins {
-    kotlin("jvm") version "2.3.10"
-    id("org.jlleitschuh.gradle.ktlint") version "12.3.0"
-    id("com.gradleup.shadow") version "9.6.1"
+    alias(libs.plugins.kotlin.jvm)
+    alias(libs.plugins.ktlint)
+    alias(libs.plugins.shadow)
 }
 
 group = "pt.paulinoo"
@@ -15,50 +15,52 @@ repositories {
     maven("https://maven.lavalink.dev/snapshots")
 }
 
-dependencies {
-    implementation("club.minnced:jdave-api:0.1.8")
-    compileOnly("club.minnced:udpqueue-native-linux-x86-64:0.2.12")
-    val targetArch = providers.gradleProperty("targetArch").orNull
-    when (targetArch) {
-        "amd64" -> {
-            runtimeOnly("club.minnced:jdave-native-linux-x86-64:0.1.8")
-            runtimeOnly("club.minnced:udpqueue-native-linux-x86-64:0.2.12")
-        }
-        "arm64" -> {
-            runtimeOnly("club.minnced:jdave-native-linux-aarch64:0.1.8")
-            runtimeOnly("club.minnced:udpqueue-native-linux-aarch64:0.2.12")
-        }
-        else -> {
-            runtimeOnly("club.minnced:jdave-native-linux-x86-64:0.1.8")
-            runtimeOnly("club.minnced:jdave-native-linux-aarch64:0.1.8")
-            runtimeOnly("club.minnced:jdave-native-win-x86-64:0.1.8")
-            runtimeOnly("club.minnced:jdave-native-darwin:0.1.8")
-            runtimeOnly("club.minnced:udpqueue-native-linux-x86-64:0.2.12")
-            runtimeOnly("club.minnced:udpqueue-native-linux-x86:0.2.12")
-            runtimeOnly("club.minnced:udpqueue-native-linux-aarch64:0.2.12")
-            runtimeOnly("club.minnced:udpqueue-native-linux-arm:0.2.12")
-            runtimeOnly("club.minnced:udpqueue-native-linux-musl-x86-64:0.2.12")
-            runtimeOnly("club.minnced:udpqueue-native-linux-musl-aarch64:0.2.12")
-            runtimeOnly("club.minnced:udpqueue-native-win-x86-64:0.2.12")
-            runtimeOnly("club.minnced:udpqueue-native-win-x86:0.2.12")
-            runtimeOnly("club.minnced:udpqueue-native-darwin:0.2.12")
-        }
+// Native audio libraries. Docker builds pass -PtargetArch to bundle only their own platform.
+val targetPlatform: String? =
+    when (providers.gradleProperty("targetArch").orNull) {
+        "amd64" -> "linux-x86-64"
+        "arm64" -> "linux-aarch64"
+        else -> null
     }
-    implementation("com.github.topi314.lavasrc:lavasrc:4.8.3")
-    implementation("com.github.topi314.lavasrc:lavasrc-protocol:4.8.3")
-    implementation("com.github.topi314.lavalyrics:lavalyrics:1.1.0")
-    implementation("dev.arbjerg:lavaplayer:2.2.7")
-    // implementation("dev.lavalink.youtube:v2:1.18.2")
-    implementation("dev.lavalink.youtube:v2:2be8e542d3f6f178e048dca565892684c2e40177-SNAPSHOT")
-    implementation("net.dv8tion:JDA:6.5.0")
-    implementation("org.jetbrains.kotlinx:kotlinx-coroutines-core:1.11.0")
-    implementation("org.slf4j:slf4j-simple:2.0.17")
+
+dependencies {
+    implementation(libs.coroutines)
+    implementation(libs.jda)
+    implementation(libs.jdave.api)
+    implementation(libs.lavaplayer)
+    implementation(libs.lavasrc)
+    implementation(libs.lavasrc.protocol)
+    implementation(libs.lavalyrics)
+    implementation(libs.youtube.source)
+    implementation(libs.slf4j.simple)
+
+    val jdave = libs.versions.jdave.get()
+    val udpqueue = libs.versions.udpqueue.get()
+    val allJdave = listOf("linux-x86-64", "linux-aarch64", "win-x86-64", "darwin")
+    val allUdpqueue =
+        listOf(
+            "linux-x86-64",
+            "linux-x86",
+            "linux-aarch64",
+            "linux-arm",
+            "linux-musl-x86-64",
+            "linux-musl-aarch64",
+            "win-x86-64",
+            "win-x86",
+            "darwin",
+        )
+    // The Java classes of udpqueue ship inside each native artifact.
+    compileOnly("club.minnced:udpqueue-native-linux-x86-64:$udpqueue")
+    (targetPlatform?.let(::listOf) ?: allJdave).forEach { runtimeOnly("club.minnced:jdave-native-$it:$jdave") }
+    (targetPlatform?.let(::listOf) ?: allUdpqueue).forEach { runtimeOnly("club.minnced:udpqueue-native-$it:$udpqueue") }
+
     testImplementation(kotlin("test"))
 }
 
 tasks.test {
     useJUnitPlatform()
 }
+
 kotlin {
     jvmToolchain(25)
 }

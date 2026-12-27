@@ -1,7 +1,9 @@
 # syntax=docker/dockerfile:1
 
 # ---- Build stage: compile the fat jar with the full JDK ----
-FROM eclipse-temurin:25-jdk AS build
+# Runs on the build machine's own architecture: the jar is portable, and Gradle is very slow under
+# emulation. TARGETARCH only selects which native audio libraries are bundled.
+FROM --platform=$BUILDPLATFORM eclipse-temurin:25-jdk AS build
 # Provided automatically by buildx; used to keep one Gradle cache per target arch so
 # concurrent multi-platform builds don't fight over the same cache lock.
 ARG TARGETARCH
@@ -16,7 +18,7 @@ RUN --mount=type=cache,target=/root/.gradle,id=gradle-home-$TARGETARCH \
 
 # ---- Runtime stage: small JRE image with only what playback needs ----
 FROM eclipse-temurin:25-jre
-ARG YTDLP_VERSION=latest
+ARG YTDLP_VERSION=2026.12.12
 WORKDIR /app
 
 # ffmpeg + python3 are required by yt-dlp; curl only to fetch the yt-dlp binary.
